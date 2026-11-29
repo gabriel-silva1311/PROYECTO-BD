@@ -1,0 +1,84 @@
+:root {
+    --fresa: #ff7eb6;
+    --menta: #7fdcc4;
+    --crema: #fff8ee;
+    --cacao: #5a3a2e;
+}
+
+body { background: var(--crema); color: var(--cacao); }
+
+/* Cabecera */
+.hero-menu {
+    background: linear-gradient(135deg, var(--fresa), #ffb199 55%, var(--menta));
+    color: #fff;
+    border-radius: 1.5rem;
+    padding: 2.5rem 1rem;
+    text-align: center;
+    box-shadow: 0 .75rem 1.5rem rgba(255, 126, 182, .35);
+}
+.hero-menu h1 { font-weight: 800; letter-spacing: .5px; text-shadow: 0 2px 6px rgba(0,0,0,.15); }
+.hero-menu p { margin: 0; opacity: .95; }
+
+/* Titulos de seccion */
+.seccion-titulo {
+    font-weight: 800;
+    margin: 2.25rem 0 1rem;
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+}
+.seccion-titulo::after {
+    content: "";
+    flex: 1;
+    height: 3px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--fresa), transparent);
+}
+
+/* Tarjetas */
+.tarjeta {
+    background: #fff;
+    border: 0;
+    border-radius: 1.25rem;
+    box-shadow: 0 .4rem 1rem rgba(90, 58, 46, .08);
+    transition: transform .15s ease, box-shadow .15s ease;
+}
+.tarjeta:hover { transform: translateY(-4px); box-shadow: 0 .8rem 1.4rem rgba(90, 58, 46, .14); }
+
+.formato-icono { font-size: 2.5rem; line-height: 1; }
+.precio { font-size: 1.6rem; font-weight: 800; color: var(--fresa); }
+
+/* Sabores */
+.categoria-card { border-left: 6px solid var(--menta); }
+.sabor-chip {
+    display: inline-block;
+    background: #ffeaf3;
+    color: var(--cacao);
+    border-radius: 999px;
+    padding: .35rem .9rem;
+    margin: .2rem .15rem;
+    font-weight: 600;
+}
+
+/* Toppings */
+.topping-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #fff;
+    border-radius: 1rem;
+    padding: .75rem 1rem;
+    box-shadow: 0 .25rem .6rem rgba(90, 58, 46, .07);
+}
+.topping-precio {
+    background: var(--menta);
+    color: #0b4d3f;
+    font-weight: 700;
+    border-radius: 999px;
+    padding: .2rem .75rem;
+}
+
+.vacio { color: #a08f87; font-style: italic; }
+
+/* Pantalla de registro */
+.estado-inactivo { opacity: .5; }

@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+
+{% block title %}Menú - Heladería{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/menu.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="hero-menu mb-2">
+    <h1 class="display-5">🍨 Nuestro menú</h1>
+    <p>Sabores frescos disponibles hoy</p>
+</section>
+
+<!-- Formatos -->
+<h2 class="seccion-titulo h4">🍦 Formatos</h2>
+<div class="row g-3">
+    {% for f in formatos %}
+    <div class="col-12 col-sm-6 col-lg-4">
+        <div class="card tarjeta h-100 text-center">
+            <div class="card-body">
+                <div class="formato-icono mb-2">🍦</div>
+                <h3 class="h5 fw-bold">{{ f['nombre'] }}</h3>
+                <p class="mb-2 text-muted">
+                    Hasta <strong>{{ f['max_sabores'] }}</strong>
+                    sabor{{ 'es' if f['max_sabores'] != 1 else '' }}
+                </p>
+                <div class="precio">Bs {{ '%.2f'|format(f['precio']) }}</div>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <p class="vacio">No hay formatos disponibles por ahora.</p>
+    {% endfor %}
+</div>
+
+<!-- Sabores por categoria -->
+<h2 class="seccion-titulo h4">🍧 Sabores</h2>
+{% for categoria, lista in sabores_por_categoria.items() %}
+<div class="card tarjeta categoria-card mb-3">
+    <div class="card-body">
+        <h3 class="h6 fw-bold text-uppercase mb-2">{{ categoria|emoji_categoria }} {{ categoria }}</h3>
+        {% for s in lista %}
+        <span class="sabor-chip">{{ s['nombre'] }}</span>
+        {% endfor %}
+    </div>
+</div>
+{% else %}
+<p class="vacio">No hay sabores disponibles por ahora.</p>
+{% endfor %}
+
+<!-- Toppings -->
+<h2 class="seccion-titulo h4">🍫 Toppings</h2>
+<div class="row g-2 mb-5">
+    {% for t in toppings %}
+    <div class="col-12 col-md-6">
+        <div class="topping-item">
+            <span class="fw-semibold">{{ t['nombre'] }}</span>
+            <span class="topping-precio">+ Bs {{ '%.2f'|format(t['precio']) }}</span>
+        </div>
+    </div>
+    {% else %}
+    <p class="vacio">No hay toppings disponibles por ahora.</p>
+    {% endfor %}
+</div>
+{% endblock %}
