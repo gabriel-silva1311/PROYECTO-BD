@@ -1,0 +1,10 @@
+<div class="d-flex gap-1">
+    <form action="{{ url_for('registro.toggle', coleccion=tipo, id=item['_id']) }}" method="POST">
+        <button class="btn btn-sm {{ 'btn-success' if item['activo'] else 'btn-outline-secondary' }}"
+                title="Activar / desactivar">{{ 'Activo' if item['activo'] else 'Inactivo' }}</button>
+    </form>
+    <form action="{{ url_for('registro.eliminar', coleccion=tipo, id=item['_id']) }}" method="POST"
+          onsubmit="return confirm('¿Eliminar «{{ item['nombre'] }}»?')">
+        <button class="btn btn-sm btn-danger">Eliminar</button>
+    </form>
+</div>

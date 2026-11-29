@@ -6,6 +6,14 @@ from database import dbConnection
 
 menu_bp = Blueprint("menu", __name__)
 
+# Emoji por categoria (si la categoria no esta aqui, se usa el de "Otros")
+EMOJI_CATEGORIA = {
+    "cremas": "🍦",
+    "al agua": "🍧",
+    "especiales": "⭐",
+    "premium": "⭐",
+}
+
 
 def _activos(coleccion, orden):
     """Devuelve solo los documentos con activo = True, ordenados."""
@@ -22,6 +30,11 @@ def _agrupar_por_categoria(sabores):
         categoria = sabor.get("categoria") or "Otros"
         grupos.setdefault(categoria, []).append(sabor)
     return grupos
+
+
+@menu_bp.app_template_filter("emoji_categoria")
+def emoji_categoria(nombre):
+    return EMOJI_CATEGORIA.get(str(nombre).strip().lower(), "🍨")
 
 
 # HU-02: el cliente ve el menu sin entrar al panel de administracion
