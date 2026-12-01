@@ -1,0 +1,198 @@
+﻿=== C:\Users\irisc\OneDrive\Documentos\GitHub\PROYECTO-BD\app.py ===
+from flask import Flask, render_template
+from rutas_pedido import pedido_bp
+
+app = Flask(__name__)
+app.register_blueprint(pedido_bp)
+
+
+@app.route('/')
+def home():
+    return render_template('index.html')
+
+
+if __name__ == '__main__':
+    app.run(debug=True, port=5000)
+
+=== C:\Users\irisc\OneDrive\Documentos\GitHub\PROYECTO-BD\database.py ===
+import os
+import certifi
+from dotenv import load_dotenv
+from pymongo import MongoClient
+
+load_dotenv()
+
+MONGO_URI = os.getenv("MONGO_URI")
+ca = certifi.where()
+
+def dbConnection():
+    db = None
+    try:
+        client = MongoClient(MONGO_URI, tlsCAFile=ca)
+        db = client[os.getenv("DB_NAME", "heladeria")]
+    except Exception:
+        print("Error de conexion con la bdd")
+    return db
+
+=== C:\Users\irisc\OneDrive\Documentos\GitHub\PROYECTO-BD\models\pedidos.py ===
+from datetime import datetime
+class Pedido :
+    def __init__(self,items, total):
+     self.items = items;
+     self.total=total;
+     self.feha_hora=datetime.now();
+     self.estado='pendiente'; 
+    def toDbConnection(self): 
+     return {
+            "items": self.items,
+            "total": self.total,
+            "fecha_hora": self.fecha_hora,
+            "estado": self.estado,
+        }    
+
+=== C:\Users\irisc\OneDrive\Documentos\GitHub\PROYECTO-BD\models\rutas_pedidos.py ===
+from flask import Blueprint, render_template, request, jsonify
+from models.pedidos import Pedido
+from datos_prueba import (
+    obtener_formatos,
+    obtener_sabores,
+    obtener_toppings,
+    guardar_pedido,
+)
+
+pedido_bp = Blueprint("pedido", __name__)
+
+@pedido_bp.route("/pedido", methods=["GET"])
+def vista_pedido():
+    return render_template(
+        "pedido.html",
+        formatos=obtener_formatos(solo_activos=True),
+        sabores=obtener_sabores(solo_activos=True),
+        toppings=obtener_toppings(solo_activos=True),
+    )
+
+@pedido_bp.route("/pedidos", methods=["POST"])
+def crear_pedido():
+    data = request.get_json(silent=True) or {}
+    items_raw = data.get("items", [])
+
+    if not items_raw:
+        return jsonify({"ok": False, "error": "El pedido debe tener al menos un Ã­tem."}), 400
+
+    formatos_map = {f["_id"]: f for f in obtener_formatos(solo_activos=True)}
+    sabores_map = {s["_id"]: s for s in obtener_sabores(solo_activos=True)}
+    toppings_map = {t["_id"]: t for t in obtener_toppings(solo_activos=True)}
+
+    items_validados = []
+    total_pedido = 0.0
+
+    for idx, item in enumerate(items_raw, start=1):
+        formato_id = item.get("formato_id")
+        sabores_ids = item.get("sabores_ids", [])
+        toppings_ids = item.get("toppings_ids", [])
+
+        if not formato_id or formato_id not in formatos_map:
+            return jsonify({"ok": False, "error": f"Ãtem {idx}: formato invÃ¡lido o inactivo."}), 400
+
+        formato = formatos_map[formato_id]
+
+        if not sabores_ids:
+            return jsonify({"ok": False, "error": f"Ãtem {idx}: debe elegir al menos un sabor."}), 400
+
+        if len(sabores_ids) > formato["max_sabores"]:
+            return jsonify({
+                "ok": False,
+                "error": f"Ãtem {idx}: mÃ¡ximo {formato['max_sabores']} sabores para {formato['nombre']}."
+            }), 400
+
+        sabores_nombres = []
+        for sid in sabores_ids:
+            if sid not in sabores_map:
+                return jsonify({"ok": False, "error": f"Ãtem {idx}: sabor invÃ¡lido o inactivo."}), 400
+            sabores_nombres.append(sabores_map[sid]["nombre"])
+
+        toppings_nombres = []
+        total_toppings = 0.0
+        for tid in toppings_ids:
+            if tid not in toppings_map:
+                return jsonify({"ok": False, "error": f"Ãtem {idx}: topping invÃ¡lido o inactivo."}), 400
+            toppings_nombres.append(toppings_map[tid]["nombre"])
+            total_toppings += float(toppings_map[tid]["precio"])
+
+        subtotal = round(float(formato["precio"]) + total_toppings, 2)
+        total_pedido = round(total_pedido + subtotal, 2)
+
+        items_validados.append({
+            "formato": formato["nombre"],
+            "precio_base": float(formato["precio"]),
+            "sabores": sabores_nombres,
+            "toppings": toppings_nombres,
+            "subtotal": subtotal,
+        })
+
+    nuevo_pedido = Pedido(items=items_validados, total=total_pedido)
+    pedido_id = guardar_pedido(nuevo_pedido.toDbConnection())
+
+    return jsonify({
+        "ok": True,
+        "pedido_id": pedido_id,
+        "total": total_pedido,
+        "mensaje": "Pedido registrado correctamente.",
+    }), 201
+
+=== C:\Users\irisc\OneDrive\Documentos\GitHub\PROYECTO-BD\README.md ===
+# PROYECTO-BD â€“ Sistema de la heladerÃ­a
+
+Sistema para gestionar el catÃ¡logo, los pedidos y las ventas de una heladerÃ­a.
+
+## Integrantes
+Giuliano Brandon Mamani Ventura
+KEVIN GERSON CARDENAS ROJAS 
+LUIS GUALBERTO CACERES ARCE
+RANDALL GABRIEL SILVA QUISPE 
+
+## Forma de trabajo
+- Una rama por historia (ej. `feature/hu-03-bd`).
+- Mensajes de commit claros (ej. `HU-03: conectar a Atlas`).
+- Pull Request revisado por otro integrante antes de unir a `main`.
+
+=== C:\Users\irisc\OneDrive\Documentos\GitHub\PROYECTO-BD\requirements.txt ===
+Flask
+pymongo
+certifi
+python-dotenv
+
+=== C:\Users\irisc\OneDrive\Documentos\GitHub\PROYECTO-BD\templates\base.html ===
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <title>{% block title %}HeladerÃ­a{% endblock %}</title>
+</head>
+<body>
+    <nav class="navbar navbar-dark bg-dark">
+        <div class="container">
+            <a class="navbar-brand" href="/">ðŸ¦ HeladerÃ­a</a>
+        </div>
+    </nav>
+
+    <main class="container mt-4">
+        {% block content %}{% endblock %}
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
+
+=== C:\Users\irisc\OneDrive\Documentos\GitHub\PROYECTO-BD\templates\index.html ===
+{% extends 'base.html' %}
+
+{% block title %}Inicio - HeladerÃ­a{% endblock %}
+
+{% block content %}
+<h1 class="text-center mt-5">Bienvenido a la HeladerÃ­a</h1>
+<p class="text-center text-muted">Sistema de catÃ¡logo, pedidos y ventas</p>
+{% endblock %}
+
