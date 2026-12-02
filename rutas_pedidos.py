@@ -1,11 +1,11 @@
 from flask import Blueprint, render_template, request, redirect, url_for, session
-
+from auth import proteger_blueprint
 # Para usar Atlas, cambia la línea de abajo por: import datos_recibidos_mongo_pedidos as datos
 import datos_de_pedido_prueba as datos
 from models.pedidos import Pedido
 
 pedido_bp = Blueprint("pedido", __name__)
-
+proteger_blueprint(pedido_bp, "administrador", "vendedor")
 
 # ---------- ayudas ----------
 def _catalogo():
