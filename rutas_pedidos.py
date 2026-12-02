@@ -4,7 +4,7 @@ from models.pedidos import Pedido
 from rutas_auth import requiere_login
 
 pedido_bp = Blueprint("pedido", __name__)
-
+proteger_blueprint(pedido_bp, "administrador", "vendedor")
 
 def _catalogo():
     return {
