@@ -1,15 +1,12 @@
 from flask import Blueprint, render_template, request, redirect, url_for, session
-
-# Para usar Atlas, cambia la línea de abajo por: import datos_recibidos_mongo_pedidos as datos
-import datos_de_pedido_prueba as datos
+import datos_recibidos_mongo_pedidos as datos
 from models.pedidos import Pedido
+from rutas_auth import requiere_login
 
 pedido_bp = Blueprint("pedido", __name__)
 
 
-# ---------- ayudas ----------
 def _catalogo():
-    """Solo lo ACTIVO, indexado por _id (criterio 1)."""
     return {
         "formatos": {str(f["_id"]): f for f in datos.obtener_formatos(solo_activos=True)},
         "sabores": {str(s["_id"]): s for s in datos.obtener_sabores(solo_activos=True)},
@@ -18,7 +15,6 @@ def _catalogo():
 
 
 def _borrador():
-    """El ítem que se está armando: formato, sabores y toppings elegidos."""
     b = session.get("borrador") or {}
     return {
         "formato_id": b.get("formato_id", ""),
@@ -36,7 +32,6 @@ def _error(texto):
 
 
 def _precio_item(formato, toppings_ids, cat):
-    """Precio base del formato + suma de los toppings (criterio 3)."""
     if not formato:
         return 0.0
     extra = sum(float(cat["toppings"][t].get("precio", 0)) for t in toppings_ids if t in cat["toppings"])
@@ -47,8 +42,8 @@ def _calcular_total(items):
     return round(sum(float(item["subtotal"]) for item in items), 2)
 
 
-# ---------- pantalla ----------
 @pedido_bp.route("/pedido", methods=["GET"])
+@requiere_login
 def vista_pedido():
     cat = _catalogo()
     b = _borrador()
@@ -80,8 +75,8 @@ def vista_pedido():
     )
 
 
-# ---------- armar el ítem ----------
 @pedido_bp.route("/pedido/seleccionar-formato", methods=["POST"])
+@requiere_login
 def seleccionar_formato():
     cat = _catalogo()
     formato_id = request.form.get("formato_id", "").strip()
@@ -91,14 +86,14 @@ def seleccionar_formato():
         return redirect(url_for("pedido.vista_pedido"))
     b = _borrador()
     b["formato_id"] = formato_id
-    b["sabores"] = b["sabores"][:int(formato.get("max_sabores", 1))]  # si el nuevo formato permite menos
+    b["sabores"] = b["sabores"][: int(formato.get("max_sabores", 1))]
     _guardar_borrador(b)
     return redirect(url_for("pedido.vista_pedido"))
 
 
 @pedido_bp.route("/pedido/sabor/<sabor_id>", methods=["POST"])
+@requiere_login
 def alternar_sabor(sabor_id):
-    """Marca o desmarca un sabor. El servidor NO deja pasar del máximo (criterio 2)."""
     cat = _catalogo()
     b = _borrador()
     formato = cat["formatos"].get(b["formato_id"])
@@ -117,6 +112,7 @@ def alternar_sabor(sabor_id):
 
 
 @pedido_bp.route("/pedido/topping/<topping_id>", methods=["POST"])
+@requiere_login
 def alternar_topping(topping_id):
     cat = _catalogo()
     b = _borrador()
@@ -131,8 +127,8 @@ def alternar_topping(topping_id):
 
 
 @pedido_bp.route("/pedido/agregar", methods=["POST"])
+@requiere_login
 def agregar_item():
-    """Pasa el borrador a la lista de ítems (criterios 4 y 5)."""
     cat = _catalogo()
     b = _borrador()
     formato = cat["formatos"].get(b["formato_id"])
@@ -164,6 +160,7 @@ def agregar_item():
 
 
 @pedido_bp.route("/pedido/quitar/<int:indice>", methods=["POST"])
+@requiere_login
 def quitar_item(indice):
     items = session.get("items_pedido", [])
     if 0 <= indice < len(items):
@@ -172,20 +169,18 @@ def quitar_item(indice):
     return redirect(url_for("pedido.vista_pedido"))
 
 
-# ---------- confirmar ----------
 @pedido_bp.route("/pedido/confirmar", methods=["POST"])
+@requiere_login
 def confirmar_pedido():
-    """Guarda el pedido con fecha y hora, ítems y total (criterio 6)."""
     items = session.get("items_pedido", [])
     if not items:
         _error("El pedido no tiene ítems.")
         return redirect(url_for("pedido.vista_pedido"))
     total = _calcular_total(items)
     try:
-        numero = datos.guardar_pedido(Pedido(items, total).toDbConnection())
+        pedido_id = datos.guardar_pedido(Pedido(items, total).toDbConnection())
     except Exception:
-        _error("No se pudo guardar el pedido. Revisa la conexión a la base de datos.")
+        _error("No se pudo guardar el pedido. Revisa la conexión a MongoDB Atlas.")
         return redirect(url_for("pedido.vista_pedido"))
     session.pop("items_pedido", None)
-    session["mensaje_pedido"] = f"Pedido #{numero} guardado. Total: Bs {total:.2f}"
-    return redirect(url_for("pedido.vista_pedido"))
+    return redirect(url_for("ventas.vista_pago", pedido_id=pedido_id))

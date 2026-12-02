@@ -3,6 +3,19 @@
 {% block title %}Inicio - Heladería{% endblock %}
 
 {% block content %}
-<h1 class="text-center mt-5">Bienvenido a la Heladería</h1>
-<p class="text-center text-muted">Sistema de catálogo, pedidos y ventas</p>
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+{% if mensaje %}<div class="alert alert-success">{{ mensaje }}</div>{% endif %}
+
+<div class="text-center py-5">
+    <h1 class="display-5 fw-bold">Bienvenido a la Heladería</h1>
+    <p class="lead text-muted mb-4">Sistema integral de catálogo, pedidos, cobro y cierre de caja</p>
+    <div class="d-flex justify-content-center gap-3 flex-wrap">
+        <a href="{{ url_for('catalogo.menu_cliente') }}" class="btn btn-outline-primary btn-lg">Ver Menú Público</a>
+        <a href="{{ url_for('pedido.vista_pedido') }}" class="btn btn-success btn-lg">Tomar Pedido</a>
+        {% if session.get('rol') == 'admin' %}
+            <a href="{{ url_for('catalogo.listar_catalogo') }}" class="btn btn-dark btn-lg">Administrar Catálogo</a>
+            <a href="{{ url_for('ventas.vista_ventas') }}" class="btn btn-warning btn-lg">Cierre de Caja</a>
+        {% endif %}
+    </div>
+</div>
 {% endblock %}

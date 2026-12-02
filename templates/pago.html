@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Cobrar Pedido{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h3 class="mb-3">Registro de Pago</h3>
+                {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+                <ul class="list-group mb-3">
+                    {% for item in pedido['items'] %}
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>{{ item.formato_nombre }} ({{ item.sabores_nombres | join(', ') }})</span>
+                        <strong>Bs {{ "%.2f"|format(item.subtotal) }}</strong>
+                    </li>
+                    {% endfor %}
+                </ul>
+
+                <div class="alert alert-primary d-flex justify-content-between fs-4 fw-bold">
+                    <span>Total a Cobrar:</span>
+                    <span>Bs {{ "%.2f"|format(pedido.total) }}</span>
+                </div>
+
+                <form method="POST">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Método de Pago</label>
+                        <select name="metodo_pago" id="metodoPago" class="form-select" onchange="toggleEfectivo()">
+                            <option value="Efectivo">Efectivo</option>
+                            <option value="QR">QR</option>
+                            <option value="Tarjeta">Tarjeta</option>
+                        </select>
+                    </div>
+
+                    <div id="bloqueEfectivo" class="mb-3">
+                        <label class="form-label fw-bold">Monto Recibido (Bs)</label>
+                        <input type="number" step="0.5" min="{{ pedido.total }}" value="{{ pedido.total }}"
+                               name="monto_recibido" id="montoRecibido" class="form-control" oninput="calcularCambio()">
+                        <div class="mt-2 fs-5">Cambio a devolver: <strong class="text-success" id="textoCambio">Bs 0.00</strong></div>
+                    </div>
+
+                    <button type="submit" class="btn btn-success w-100 btn-lg">Confirmar Pago y Emitir Ticket</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script id="scriptPago" data-total="{{ pedido.total }}">
+const totalPedido = parseFloat(document.getElementById('scriptPago').dataset.total) || 0;
+function toggleEfectivo() {
+    const metodo = document.getElementById('metodoPago').value;
+    document.getElementById('bloqueEfectivo').style.display = (metodo === 'Efectivo') ? 'block' : 'none';
+}
+function calcularCambio() {
+    const recibido = parseFloat(document.getElementById('montoRecibido').value) || 0;
+    const cambio = Math.max(0, recibido - totalPedido);
+    document.getElementById('textoCambio').innerText = 'Bs ' + cambio.toFixed(2);
+}
+</script>
+{% endblock %}

@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Ventas del Día y Cierre de Caja{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <h2>Ventas del Día y Cierre de Caja</h2>
+    <form method="GET" class="d-flex gap-2 align-items-center">
+        <label class="fw-bold mb-0">Fecha:</label>
+        <input type="date" name="fecha" value="{{ fecha }}" class="form-control">
+        <button type="submit" class="btn btn-primary">Consultar</button>
+    </form>
+</div>
+
+{% if mensaje %}<div class="alert alert-success">{{ mensaje }}</div>{% endif %}
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card text-bg-success shadow-sm h-100">
+            <div class="card-body">
+                <h6>Total Recaudado</h6>
+                <h2 class="fw-bold mb-0">Bs {{ "%.2f"|format(resumen.total_recaudado) }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-bg-primary shadow-sm h-100">
+            <div class="card-body">
+                <h6>Pedidos Pagados</h6>
+                <h2 class="fw-bold mb-0">{{ resumen.cantidad_pagados }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h6 class="fw-bold">Top 3 Sabores</h6>
+                <ol class="mb-0 ps-3">
+                    {% for nombre, cant in resumen.top_sabores %}
+                    <li>{{ nombre }} ({{ cant }})</li>
+                    {% else %}<li class="text-muted">Sin datos</li>{% endfor %}
+                </ol>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h6 class="fw-bold">Top 3 Formatos</h6>
+                <ol class="mb-0 ps-3">
+                    {% for nombre, cant in resumen.top_formatos %}
+                    <li>{{ nombre }} ({{ cant }})</li>
+                    {% else %}<li class="text-muted">Sin datos</li>{% endfor %}
+                </ol>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="table-responsive bg-white shadow-sm rounded">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-dark">
+            <tr>
+                <th>Hora / Ticket</th>
+                <th>Ítems del Pedido</th>
+                <th>Método</th>
+                <th>Total</th>
+                <th>Estado</th>
+                <th>Anular Pedido</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in resumen.pedidos %}
+            <tr class="{{ 'table-danger' if p.estado == 'anulado' }}">
+                <td>
+                    <strong>#{{ p.numero_ticket or 'S/N' }}</strong><br>
+                    <small>{{ p.fecha_hora.strftime('%H:%M:%S') }}</small>
+                </td>
+                <td>
+                    {% for it in p['items'] %}
+                    <div class="small">
+                        <strong>{{ it.formato_nombre }}</strong>: {{ it.sabores_nombres | join(', ') }}
+                        {% if it.toppings_nombres %} (+ {{ it.toppings_nombres | join(', ') }}){% endif %}
+                    </div>
+                    {% endfor %}
+                </td>
+                <td>{{ p.metodo_pago or '-' }}</td>
+                <td class="fw-bold">Bs {{ "%.2f"|format(p.total) }}</td>
+                <td>
+                    {% if p.estado == 'pagado' %}
+                        <span class="badge bg-success">Pagado</span>
+                    {% else %}
+                        <span class="badge bg-danger">Anulado</span>
+                        <div class="small text-danger mt-1">Motivo: {{ p.motivo_anulacion }}</div>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if p.estado == 'pagado' %}
+                    <form action="{{ url_for('ventas.anular_pedido_ruta', pedido_id=p._id) }}" method="POST" class="d-flex gap-1">
+                        <input type="hidden" name="fecha" value="{{ fecha }}">
+                        <input type="text" name="motivo" class="form-control form-control-sm" placeholder="Motivo obligatorio" required>
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Anular</button>
+                    </form>
+                    {% else %}
+                    <span class="text-muted small">Sin acción</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="text-center py-4 text-muted">No hay ventas registradas en esta fecha.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
