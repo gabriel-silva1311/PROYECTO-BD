@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Confirmar Eliminación{% endblock %}
+{% block content %}
+<div class="row justify-content-center mt-5">
+    <div class="col-md-5">
+        <div class="card border-danger shadow-sm">
+            <div class="card-body text-center p-4">
+                <h4 class="text-danger mb-3">¿Eliminar definitivamente?</h4>
+                <p>Estás a punto de eliminar <strong>{{ item.nombre }}</strong> ({{ item.coleccion }}). Esta acción no se puede deshacer.</p>
+                <form method="POST" class="d-flex justify-content-center gap-2 mt-4">
+                    <a href="{{ url_for('catalogo.listar_catalogo') }}" class="btn btn-secondary">Cancelar</a>
+                    <button type="submit" class="btn btn-danger">Sí, Eliminar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Detalle de Producto{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <img src="{{ item.imagen }}" class="card-img-top" style="max-height:260px;object-fit:cover;" alt="{{ item.nombre }}">
+            <div class="card-body">
+                <span class="badge bg-secondary mb-2">{{ item.coleccion }} — {{ item.categoria }}</span>
+                <h3>{{ item.nombre }}</h3>
+                <p class="text-muted">{{ item.descripcion or 'Sin descripción.' }}</p>
+                <ul class="list-group list-group-flush mb-3">
+                    <li class="list-group-item"><strong>Precio:</strong> Bs {{ "%.2f"|format(item.precio) }}</li>
+                    <li class="list-group-item"><strong>Stock:</strong> {{ item.stock }}</li>
+                    {% if item.coleccion == 'formatos' %}
+                    <li class="list-group-item"><strong>Máx. sabores:</strong> {{ item.max_sabores }}</li>
+                    {% endif %}
+                    <li class="list-group-item"><strong>Estado:</strong> {{ 'Activo' if item.activo else 'Inactivo' }}</li>
+                </ul>
+                <div class="d-flex gap-2">
+                    <a href="{{ url_for('catalogo.listar_catalogo') }}" class="btn btn-secondary">Volver</a>
+                    <a href="{{ url_for('catalogo.editar_item', coleccion=item.coleccion, item_id=item._id) }}" class="btn btn-warning">Editar</a>
+                    <a href="{{ url_for('catalogo.eliminar_item', coleccion=item.coleccion, item_id=item._id) }}" class="btn btn-danger">Eliminar</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

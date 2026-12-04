@@ -1,0 +1,1895 @@
+﻿========================================
+ARCHIVO: .gitignore
+========================================
+__pycache__/
+venv/
+.env
+node_modules/
+
+
+
+========================================
+ARCHIVO: app.py
+========================================
+import os
+from flask import Flask, render_template, session
+from rutas_auth import auth_bp, inicializar_usuarios
+from rutas_catalogo import catalogo_bp
+from rutas_pedidos import pedido_bp
+from rutas_ventas import ventas_bp
+
+app = Flask(__name__)
+app.secret_key = os.getenv("SECRET_KEY", "heladeria-clave-local")
+
+os.makedirs(os.path.join("static", "uploads"), exist_ok=True)
+default_img_path = os.path.join("static", "uploads", "default.svg")
+if not os.path.exists(default_img_path):
+    with open(default_img_path, "w", encoding="utf-8") as f:
+        f.write(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" viewBox="0 0 300 200">'
+            '<rect width="300" height="200" fill="#e9ecef"/>'
+            '<text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" '
+            'fill="#6c757d" font-family="sans-serif" font-size="18">Sin imagen</text></svg>'
+        )
+
+app.register_blueprint(auth_bp)
+app.register_blueprint(catalogo_bp)
+app.register_blueprint(pedido_bp)
+app.register_blueprint(ventas_bp)
+
+try:
+    inicializar_usuarios()
+except Exception as e:
+    print(f"Aviso al inicializar usuarios: {e}")
+
+
+@app.route("/")
+def home():
+    return render_template(
+        "index.html",
+        error=session.pop("error_global", None),
+        mensaje=session.pop("mensaje_global", None),
+    )
+
+
+if __name__ == "__main__":
+    app.run(debug=True, port=5000)
+
+
+========================================
+ARCHIVO: database.py
+========================================
+import os
+import certifi
+from dotenv import load_dotenv
+from pymongo import MongoClient
+
+load_dotenv()
+
+MONGO_URI = os.getenv("MONGO_URI")
+ca = certifi.where()
+
+def dbConnection():
+    db = None
+    try:
+        client = MongoClient(MONGO_URI, tlsCAFile=ca)
+        db = client[os.getenv("DB_NAME", "heladeria")]
+    except Exception:
+        print("Error de conexion con la bdd")
+    return db
+
+
+========================================
+ARCHIVO: datos
+========================================
+
+
+
+========================================
+ARCHIVO: datos_de_pedido_prueba.py
+========================================
+"""Datos de ejemplo en memoria, para probar HU-03 sin Atlas.
+Temporal: cuando haya catÃ¡logo, en rutas_pedidos.py se cambia el import a datos_mongo.
+"""
+
+FORMATOS = [
+    {"_id": "f1", "nombre": "Cono simple", "precio": 8.0, "max_sabores": 1, "activo": True},
+    {"_id": "f2", "nombre": "Vaso doble", "precio": 15.0, "max_sabores": 2, "activo": True},
+    {"_id": "f3", "nombre": "Pote 1/2 kg", "precio": 45.0, "max_sabores": 3, "activo": True},
+    {"_id": "f4", "nombre": "Barquillo especial", "precio": 20.0, "max_sabores": 2, "activo": False},
+]
+
+SABORES = [
+    {"_id": "s1", "nombre": "Vainilla", "categoria": "Cremas", "activo": True},
+    {"_id": "s2", "nombre": "Chocolate", "categoria": "Cremas", "activo": True},
+    {"_id": "s3", "nombre": "LimÃ³n", "categoria": "Al agua", "activo": True},
+    {"_id": "s4", "nombre": "Frutilla", "categoria": "Al agua", "activo": True},
+    {"_id": "s5", "nombre": "Dulce de leche", "categoria": "Premium", "activo": True},
+    {"_id": "s6", "nombre": "Pistacho", "categoria": "Premium", "activo": False},
+]
+
+TOPPINGS = [
+    {"_id": "t1", "nombre": "Chispas de chocolate", "precio": 3.0, "activo": True},
+    {"_id": "t2", "nombre": "Salsa de frutilla", "precio": 2.0, "activo": True},
+    {"_id": "t3", "nombre": "ManÃ­ picado", "precio": 2.5, "activo": False},
+]
+
+PEDIDOS = []  # reemplaza a la colecciÃ³n "pedidos"
+
+
+def obtener_formatos(solo_activos=True):
+    return [f for f in FORMATOS if f["activo"] or not solo_activos]
+
+
+def obtener_sabores(solo_activos=True):
+    return [s for s in SABORES if s["activo"] or not solo_activos]
+
+
+def obtener_toppings(solo_activos=True):
+    return [t for t in TOPPINGS if t["activo"] or not solo_activos]
+
+
+def guardar_pedido(documento):
+    PEDIDOS.append(documento)
+    return len(PEDIDOS)  # nÃºmero de pedido provisional
+
+
+========================================
+ARCHIVO: datos_mongo_catalogo.py
+========================================
+from bson import ObjectId
+from database import dbConnection
+
+COLECCIONES_VALIDAS = ("formatos", "sabores", "toppings")
+IMAGEN_DEFECTO = "/static/uploads/default.svg"
+
+
+def _db():
+    db = dbConnection()
+    if db is None:
+        raise RuntimeError("No hay conexiÃ³n con MongoDB (revisa MONGO_URI en .env).")
+    return db
+
+
+def listar_catalogo(coleccion="", busqueda="", categoria="", precio_min=None, precio_max=None):
+    db = _db()
+    colecciones = [coleccion] if coleccion in COLECCIONES_VALIDAS else list(COLECCIONES_VALIDAS)
+
+    filtro = {}
+    if busqueda:
+        filtro["nombre"] = {"$regex": busqueda, "$options": "i"}
+    if categoria:
+        filtro["categoria"] = categoria
+    if precio_min is not None or precio_max is not None:
+        rango = {}
+        if precio_min is not None:
+            rango["$gte"] = float(precio_min)
+        if precio_max is not None:
+            rango["$lte"] = float(precio_max)
+        filtro["precio"] = rango
+
+    resultados = []
+    for col in colecciones:
+        for doc in db[col].find(filtro):
+            doc["_id"] = str(doc["_id"])
+            doc["coleccion"] = col
+            doc.setdefault("precio", 0.0)
+            doc.setdefault("stock", 0)
+            doc.setdefault("descripcion", "")
+            doc.setdefault("categoria", col.capitalize())
+            doc.setdefault("imagen", IMAGEN_DEFECTO)
+            doc.setdefault("activo", True)
+            resultados.append(doc)
+    return resultados
+
+
+def obtener_categorias():
+    db = _db()
+    cats = set()
+    for col in COLECCIONES_VALIDAS:
+        for c in db[col].distinct("categoria"):
+            if c:
+                cats.add(c)
+    return sorted(cats)
+
+
+def obtener_item(coleccion, item_id):
+    if coleccion not in COLECCIONES_VALIDAS:
+        return None
+    doc = _db()[coleccion].find_one({"_id": ObjectId(item_id)})
+    if not doc:
+        return None
+    doc["_id"] = str(doc["_id"])
+    doc["coleccion"] = coleccion
+    doc.setdefault("precio", 0.0)
+    doc.setdefault("stock", 0)
+    doc.setdefault("descripcion", "")
+    doc.setdefault("categoria", coleccion.capitalize())
+    doc.setdefault("imagen", IMAGEN_DEFECTO)
+    doc.setdefault("activo", True)
+    return doc
+
+
+def crear_item(coleccion, datos):
+    if coleccion not in COLECCIONES_VALIDAS:
+        raise ValueError("Tipo de producto invÃ¡lido.")
+    res = _db()[coleccion].insert_one(datos)
+    return str(res.inserted_id)
+
+
+def actualizar_item(coleccion, item_id, datos):
+    if coleccion not in COLECCIONES_VALIDAS:
+        raise ValueError("Tipo de producto invÃ¡lido.")
+    _db()[coleccion].update_one({"_id": ObjectId(item_id)}, {"$set": datos})
+
+
+def eliminar_item(coleccion, item_id):
+    if coleccion not in COLECCIONES_VALIDAS:
+        raise ValueError("Tipo de producto invÃ¡lido.")
+    _db()[coleccion].delete_one({"_id": ObjectId(item_id)})
+
+
+def alternar_activo(coleccion, item_id):
+    if coleccion not in COLECCIONES_VALIDAS:
+        return
+    col = _db()[coleccion]
+    doc = col.find_one({"_id": ObjectId(item_id)})
+    if doc:
+        nuevo_estado = not bool(doc.get("activo", True))
+        col.update_one({"_id": ObjectId(item_id)}, {"$set": {"activo": nuevo_estado}})
+
+
+def sembrar_datos_iniciales():
+    db = _db()
+    if db["formatos"].count_documents({}) == 0:
+        db["formatos"].insert_many([
+            {"nombre": "Cono simple", "descripcion": "Barquillo crocante de 1 bola", "precio": 8.0, "stock": 50, "categoria": "Formatos", "max_sabores": 1, "imagen": IMAGEN_DEFECTO, "activo": True},
+            {"nombre": "Vaso doble", "descripcion": "Vaso tÃ©rmico de 2 bolas", "precio": 15.0, "stock": 40, "categoria": "Formatos", "max_sabores": 2, "imagen": IMAGEN_DEFECTO, "activo": True},
+            {"nombre": "Pote 1/2 kg", "descripcion": "Envase familiar hasta 3 sabores", "precio": 45.0, "stock": 20, "categoria": "Formatos", "max_sabores": 3, "imagen": IMAGEN_DEFECTO, "activo": True},
+        ])
+    if db["sabores"].count_documents({}) == 0:
+        db["sabores"].insert_many([
+            {"nombre": "Vainilla", "descripcion": "Crema clÃ¡sica de vainilla", "precio": 0.0, "stock": 30, "categoria": "Cremas", "imagen": IMAGEN_DEFECTO, "activo": True},
+            {"nombre": "Chocolate", "descripcion": "Cacao artesanal", "precio": 0.0, "stock": 30, "categoria": "Cremas", "imagen": IMAGEN_DEFECTO, "activo": True},
+            {"nombre": "LimÃ³n", "descripcion": "Refrescante sorbete natural", "precio": 0.0, "stock": 25, "categoria": "Al agua", "imagen": IMAGEN_DEFECTO, "activo": True},
+            {"nombre": "Frutilla", "descripcion": "Fruta natural seleccionada", "precio": 0.0, "stock": 25, "categoria": "Al agua", "imagen": IMAGEN_DEFECTO, "activo": True},
+            {"nombre": "Dulce de leche", "descripcion": "Con veta de manjar", "precio": 0.0, "stock": 20, "categoria": "Premium", "imagen": IMAGEN_DEFECTO, "activo": True},
+        ])
+    if db["toppings"].count_documents({}) == 0:
+        db["toppings"].insert_many([
+            {"nombre": "Chispas de chocolate", "descripcion": "Grageas crocantes", "precio": 3.0, "stock": 60, "categoria": "Toppings", "imagen": IMAGEN_DEFECTO, "activo": True},
+            {"nombre": "Salsa de frutilla", "descripcion": "Jalea dulce", "precio": 2.0, "stock": 50, "categoria": "Toppings", "imagen": IMAGEN_DEFECTO, "activo": True},
+            {"nombre": "ManÃ­ picado", "descripcion": "Tostado y troceado", "precio": 2.5, "stock": 40, "categoria": "Toppings", "imagen": IMAGEN_DEFECTO, "activo": True},
+        ])
+
+
+========================================
+ARCHIVO: datos_mongo_ventas.py
+========================================
+from collections import Counter
+from datetime import datetime, timedelta
+from bson import ObjectId
+from database import dbConnection
+
+
+def _db():
+    db = dbConnection()
+    if db is None:
+        raise RuntimeError("No hay conexiÃ³n con MongoDB.")
+    return db
+
+
+def obtener_pedido(pedido_id):
+    doc = _db()["pedidos"].find_one({"_id": ObjectId(pedido_id)})
+    if doc:
+        doc["_id"] = str(doc["_id"])
+    return doc
+
+
+def registrar_pago(pedido_id, metodo_pago, monto_recibido, cambio):
+    col = _db()["pedidos"]
+    pagados_previos = col.count_documents({"numero_ticket": {"$exists": True}})
+    numero_ticket = pagados_previos + 1001
+
+    col.update_one(
+        {"_id": ObjectId(pedido_id)},
+        {
+            "$set": {
+                "estado": "pagado",
+                "metodo_pago": metodo_pago,
+                "monto_recibido": round(float(monto_recibido), 2),
+                "cambio": round(float(cambio), 2),
+                "numero_ticket": numero_ticket,
+                "fecha_pago": datetime.now(),
+            }
+        },
+    )
+
+
+def obtener_resumen_ventas(fecha_str):
+    fecha_base = datetime.strptime(fecha_str, "%Y-%m-%d")
+    inicio = fecha_base.replace(hour=0, minute=0, second=0, microsecond=0)
+    fin = inicio + timedelta(days=1)
+
+    docs = list(
+        _db()["pedidos"]
+        .find({"fecha_hora": {"$gte": inicio, "$lt": fin}, "estado": {"$in": ["pagado", "anulado"]}})
+        .sort("fecha_hora", -1)
+    )
+
+    total_recaudado = 0.0
+    cantidad_pagados = 0
+    conteo_sabores = Counter()
+    conteo_formatos = Counter()
+
+    for d in docs:
+        d["_id"] = str(d["_id"])
+        if d.get("estado") == "pagado":
+            cantidad_pagados += 1
+            total_recaudado += float(d.get("total", 0))
+            for item in d.get("items", []):
+                if item.get("formato_nombre"):
+                    conteo_formatos[item["formato_nombre"]] += 1
+                for sabor in item.get("sabores_nombres", []):
+                    conteo_sabores[sabor] += 1
+
+    return {
+        "pedidos": docs,
+        "total_recaudado": round(total_recaudado, 2),
+        "cantidad_pagados": cantidad_pagados,
+        "top_sabores": conteo_sabores.most_common(3),
+        "top_formatos": conteo_formatos.most_common(3),
+    }
+
+
+def anular_pedido(pedido_id, motivo):
+    _db()["pedidos"].update_one(
+        {"_id": ObjectId(pedido_id)},
+        {
+            "$set": {
+                "estado": "anulado",
+                "motivo_anulacion": motivo.strip(),
+                "fecha_anulacion": datetime.now(),
+            }
+        },
+    )
+
+
+========================================
+ARCHIVO: datos_recibidos_mongo_pedidos.py
+========================================
+from database import dbConnection
+
+
+def _db():
+    db = dbConnection()
+    if db is None:
+        raise RuntimeError("No hay conexiÃ³n con la base de datos (revisa MONGO_URI en .env)")
+    return db
+
+
+def _listar(coleccion, solo_activos):
+    filtro = {"activo": True} if solo_activos else {}
+    docs = list(_db()[coleccion].find(filtro))
+    for d in docs:
+        d["_id"] = str(d["_id"])  # ObjectId a texto
+    return docs
+
+
+def obtener_formatos(solo_activos=True):
+    return _listar("formatos", solo_activos)
+
+
+def obtener_sabores(solo_activos=True):
+    return _listar("sabores", solo_activos)
+
+
+def obtener_toppings(solo_activos=True):
+    return _listar("toppings", solo_activos)
+
+
+def guardar_pedido(documento):
+    resultado = _db()["pedidos"].insert_one(documento)
+    return str(resultado.inserted_id)
+
+
+========================================
+ARCHIVO: README.md
+========================================
+# PROYECTO-BD â€“ Sistema de la heladerÃ­a
+
+Sistema para gestionar el catÃ¡logo, los pedidos y las ventas de una heladerÃ­a.
+
+## Integrantes
+Giuliano Brandon Mamani Ventura
+KEVIN GERSON CARDENAS ROJAS 
+LUIS GUALBERTO CACERES ARCE
+RANDALL GABRIEL SILVA QUISPE 
+
+## Forma de trabajo
+- Una rama por historia (ej. `feature/hu-03-bd`).
+- Mensajes de commit claros (ej. `HU-03: conectar a Atlas`).
+- Pull Request revisado por otro integrante antes de unir a `main`.
+
+
+========================================
+ARCHIVO: requirements.txt
+========================================
+Flask
+pymongo
+certifi
+python-dotenv
+dnspython
+
+
+========================================
+ARCHIVO: rutas_auth.py
+========================================
+from functools import wraps
+from flask import Blueprint, render_template, request, redirect, url_for, session
+from werkzeug.security import generate_password_hash, check_password_hash
+from database import dbConnection
+
+auth_bp = Blueprint("auth", __name__)
+
+
+def inicializar_usuarios():
+    db = dbConnection()
+    if db is None:
+        return
+    usuarios = db["usuarios"]
+    if usuarios.count_documents({}) == 0:
+        usuarios.insert_many([
+            {
+                "username": "admin",
+                "password": generate_password_hash("admin123"),
+                "rol": "admin",
+                "nombre": "Administrador",
+            },
+            {
+                "username": "vendedor",
+                "password": generate_password_hash("vendedor123"),
+                "rol": "vendedor",
+                "nombre": "Vendedor Caja",
+            },
+        ])
+
+
+def requiere_login(f):
+    @wraps(f)
+    def decorador(*args, **kwargs):
+        if "usuario" not in session:
+            session["error_global"] = "Debes iniciar sesiÃ³n para acceder a esa pantalla."
+            return redirect(url_for("auth.login"))
+        return f(*args, **kwargs)
+
+    return decorador
+
+
+def requiere_admin(f):
+    @wraps(f)
+    def decorador(*args, **kwargs):
+        if "usuario" not in session:
+            session["error_global"] = "Debes iniciar sesiÃ³n para acceder a esa pantalla."
+            return redirect(url_for("auth.login"))
+        if session.get("rol") != "admin":
+            session["error_pedido"] = "Acceso restringido: solo el administrador puede entrar ahÃ­."
+            return redirect(url_for("pedido.vista_pedido"))
+        return f(*args, **kwargs)
+
+    return decorador
+
+
+@auth_bp.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+
+        db = dbConnection()
+        if db is None:
+            return render_template("login.html", error="Error de conexiÃ³n con MongoDB.")
+
+        user = db["usuarios"].find_one({"username": username})
+        if user and check_password_hash(user["password"], password):
+            session["usuario"] = user["username"]
+            session["rol"] = user["rol"]
+            session["nombre_usuario"] = user.get("nombre", user["username"])
+            if user["rol"] == "admin":
+                return redirect(url_for("catalogo.listar_catalogo"))
+            return redirect(url_for("pedido.vista_pedido"))
+
+        return render_template("login.html", error="Usuario o contraseÃ±a incorrectos.")
+
+    return render_template("login.html", error=session.pop("error_global", None))
+
+
+@auth_bp.route("/logout")
+def logout():
+    session.pop("usuario", None)
+    session.pop("rol", None)
+    session.pop("nombre_usuario", None)
+    return redirect(url_for("auth.login"))
+
+
+========================================
+ARCHIVO: rutas_catalogo.py
+========================================
+import os
+import time
+from flask import Blueprint, render_template, request, redirect, url_for, session
+from werkzeug.utils import secure_filename
+import datos_mongo_catalogo as datos
+import datos_recibidos_mongo_pedidos as datos_pedidos
+from rutas_auth import requiere_admin
+
+catalogo_bp = Blueprint("catalogo", __name__)
+
+
+def _procesar_imagen(request_obj, imagen_actual=datos.IMAGEN_DEFECTO):
+    archivo = request_obj.files.get("imagen_archivo")
+    if archivo and archivo.filename:
+        nombre_seguro = f"{int(time.time())}_{secure_filename(archivo.filename)}"
+        ruta_guardado = os.path.join("static", "uploads", nombre_seguro)
+        archivo.save(ruta_guardado)
+        return f"/static/uploads/{nombre_seguro}"
+
+    url_manual = request_obj.form.get("imagen_url", "").strip()
+    if url_manual:
+        return url_manual
+
+    return imagen_actual or datos.IMAGEN_DEFECTO
+
+
+@catalogo_bp.route("/menu", methods=["GET"])
+def menu_cliente():
+    formatos = datos_pedidos.obtener_formatos(solo_activos=True)
+    sabores = datos_pedidos.obtener_sabores(solo_activos=True)
+    toppings = datos_pedidos.obtener_toppings(solo_activos=True)
+
+    grupos = {}
+    for s in sabores:
+        grupos.setdefault(s.get("categoria") or "General", []).append(s)
+
+    return render_template(
+        "menu.html",
+        formatos=formatos,
+        grupos=grupos,
+        toppings=toppings,
+    )
+
+
+@catalogo_bp.route("/catalogo", methods=["GET"])
+@requiere_admin
+def listar_catalogo():
+    coleccion = request.args.get("coleccion", "").strip()
+    busqueda = request.args.get("busqueda", "").strip()
+    categoria = request.args.get("categoria", "").strip()
+    p_min_str = request.args.get("precio_min", "").strip()
+    p_max_str = request.args.get("precio_max", "").strip()
+
+    precio_min = float(p_min_str) if p_min_str != "" else None
+    precio_max = float(p_max_str) if p_max_str != "" else None
+
+    productos = datos.listar_catalogo(coleccion, busqueda, categoria, precio_min, precio_max)
+    categorias = datos.obtener_categorias()
+
+    return render_template(
+        "catalogo_lista.html",
+        productos=productos,
+        categorias=categorias,
+        filtros={
+            "coleccion": coleccion,
+            "busqueda": busqueda,
+            "categoria": categoria,
+            "precio_min": p_min_str,
+            "precio_max": p_max_str,
+        },
+        mensaje=session.pop("mensaje_cat", None),
+        error=session.pop("error_cat", None),
+    )
+
+
+@catalogo_bp.route("/catalogo/new", methods=["GET", "POST"])
+@requiere_admin
+def nuevo_item():
+    if request.method == "POST":
+        coleccion = request.form.get("coleccion", "sabores").strip()
+        nombre = request.form.get("nombre", "").strip()
+        descripcion = request.form.get("descripcion", "").strip()
+        categoria = request.form.get("categoria", "").strip() or coleccion.capitalize()
+
+        try:
+            precio = float(request.form.get("precio", 0))
+            stock = int(request.form.get("stock", 0))
+            max_sabores = int(request.form.get("max_sabores", 1))
+        except ValueError:
+            return render_template("catalogo_nuevo.html", error="Revisa los valores numÃ©ricos.")
+
+        if not nombre:
+            return render_template("catalogo_nuevo.html", error="El nombre es obligatorio.")
+        if precio < 0 or stock < 0:
+            return render_template("catalogo_nuevo.html", error="El precio y el stock no pueden ser negativos.")
+        if coleccion == "formatos" and max_sabores < 1:
+            return render_template("catalogo_nuevo.html", error="Un formato debe permitir al menos 1 sabor.")
+
+        doc = {
+            "nombre": nombre,
+            "descripcion": descripcion,
+            "precio": round(precio, 2),
+            "stock": stock,
+            "categoria": categoria,
+            "imagen": _procesar_imagen(request),
+            "activo": request.form.get("activo") == "on",
+        }
+        if coleccion == "formatos":
+            doc["max_sabores"] = max_sabores
+
+        datos.crear_item(coleccion, doc)
+        session["mensaje_cat"] = f"'{nombre}' agregado correctamente al catÃ¡logo."
+        return redirect(url_for("catalogo.listar_catalogo"))
+
+    return render_template("catalogo_nuevo.html")
+
+
+@catalogo_bp.route("/catalogo/<coleccion>/<item_id>", methods=["GET"])
+@requiere_admin
+def detalle_item(coleccion, item_id):
+    item = datos.obtener_item(coleccion, item_id)
+    if not item:
+        session["error_cat"] = "Producto no encontrado."
+        return redirect(url_for("catalogo.listar_catalogo"))
+    return render_template("catalogo_detalle.html", item=item)
+
+
+@catalogo_bp.route("/catalogo/<coleccion>/<item_id>/edit", methods=["GET", "POST"])
+@requiere_admin
+def editar_item(coleccion, item_id):
+    item = datos.obtener_item(coleccion, item_id)
+    if not item:
+        session["error_cat"] = "Producto no encontrado."
+        return redirect(url_for("catalogo.listar_catalogo"))
+
+    if request.method == "POST":
+        nombre = request.form.get("nombre", "").strip()
+        descripcion = request.form.get("descripcion", "").strip()
+        categoria = request.form.get("categoria", "").strip() or coleccion.capitalize()
+
+        try:
+            precio = float(request.form.get("precio", 0))
+            stock = int(request.form.get("stock", 0))
+            max_sabores = int(request.form.get("max_sabores", 1))
+        except ValueError:
+            return render_template("catalogo_editar.html", item=item, error="Valores numÃ©ricos invÃ¡lidos.")
+
+        if not nombre or precio < 0 or stock < 0:
+            return render_template("catalogo_editar.html", item=item, error="Nombre obligatorio y valores no negativos.")
+        if coleccion == "formatos" and max_sabores < 1:
+            return render_template("catalogo_editar.html", item=item, error="MÃ­nimo 1 sabor permitido.")
+
+        actualizado = {
+            "nombre": nombre,
+            "descripcion": descripcion,
+            "precio": round(precio, 2),
+            "stock": stock,
+            "categoria": categoria,
+            "imagen": _procesar_imagen(request, item.get("imagen")),
+            "activo": request.form.get("activo") == "on",
+        }
+        if coleccion == "formatos":
+            actualizado["max_sabores"] = max_sabores
+
+        datos.actualizar_item(coleccion, item_id, actualizado)
+        session["mensaje_cat"] = f"'{nombre}' actualizado."
+        return redirect(url_for("catalogo.listar_catalogo"))
+
+    return render_template("catalogo_editar.html", item=item)
+
+
+@catalogo_bp.route("/catalogo/<coleccion>/<item_id>/delete", methods=["GET", "POST"])
+@requiere_admin
+def eliminar_item(coleccion, item_id):
+    item = datos.obtener_item(coleccion, item_id)
+    if not item:
+        session["error_cat"] = "Producto no encontrado."
+        return redirect(url_for("catalogo.listar_catalogo"))
+
+    if request.method == "POST":
+        datos.eliminar_item(coleccion, item_id)
+        session["mensaje_cat"] = f"'{item['nombre']}' eliminado definitivamente."
+        return redirect(url_for("catalogo.listar_catalogo"))
+
+    return render_template("catalogo_eliminar.html", item=item)
+
+
+@catalogo_bp.route("/catalogo/<coleccion>/<item_id>/toggle", methods=["POST"])
+@requiere_admin
+def toggle_item(coleccion, item_id):
+    datos.alternar_activo(coleccion, item_id)
+    return redirect(url_for("catalogo.listar_catalogo"))
+
+
+@catalogo_bp.route("/catalogo/sembrar", methods=["POST"])
+@requiere_admin
+def sembrar_datos():
+    datos.sembrar_datos_iniciales()
+    session["mensaje_cat"] = "CatÃ¡logo inicial cargado en MongoDB Atlas."
+    return redirect(url_for("catalogo.listar_catalogo"))
+
+
+========================================
+ARCHIVO: rutas_pedidos.py
+========================================
+from flask import Blueprint, render_template, request, redirect, url_for, session
+import datos_recibidos_mongo_pedidos as datos
+from models.pedidos import Pedido
+from rutas_auth import requiere_login
+
+pedido_bp = Blueprint("pedido", __name__)
+
+
+def _catalogo():
+    return {
+        "formatos": {str(f["_id"]): f for f in datos.obtener_formatos(solo_activos=True)},
+        "sabores": {str(s["_id"]): s for s in datos.obtener_sabores(solo_activos=True)},
+        "toppings": {str(t["_id"]): t for t in datos.obtener_toppings(solo_activos=True)},
+    }
+
+
+def _borrador():
+    b = session.get("borrador") or {}
+    return {
+        "formato_id": b.get("formato_id", ""),
+        "sabores": list(b.get("sabores", [])),
+        "toppings": list(b.get("toppings", [])),
+    }
+
+
+def _guardar_borrador(b):
+    session["borrador"] = b
+
+
+def _error(texto):
+    session["error_pedido"] = texto
+
+
+def _precio_item(formato, toppings_ids, cat):
+    if not formato:
+        return 0.0
+    extra = sum(float(cat["toppings"][t].get("precio", 0)) for t in toppings_ids if t in cat["toppings"])
+    return round(float(formato.get("precio", 0)) + extra, 2)
+
+
+def _calcular_total(items):
+    return round(sum(float(item["subtotal"]) for item in items), 2)
+
+
+@pedido_bp.route("/pedido", methods=["GET"])
+@requiere_login
+def vista_pedido():
+    cat = _catalogo()
+    b = _borrador()
+
+    formato_actual = cat["formatos"].get(b["formato_id"])
+    sabores_sel = [i for i in b["sabores"] if i in cat["sabores"]]
+    toppings_sel = [i for i in b["toppings"] if i in cat["toppings"]]
+    max_sabores = int(formato_actual.get("max_sabores", 1)) if formato_actual else 0
+
+    grupos = {}
+    for s in cat["sabores"].values():
+        grupos.setdefault(s.get("categoria") or "Sin categorÃ­a", []).append(s)
+
+    items = session.get("items_pedido", [])
+    return render_template(
+        "pedidos.html",
+        formatos=list(cat["formatos"].values()),
+        grupos=grupos,
+        toppings=list(cat["toppings"].values()),
+        formato_actual=formato_actual,
+        sabores_sel=[str(i) for i in sabores_sel],
+        toppings_sel=[str(i) for i in toppings_sel],
+        max_sabores=max_sabores,
+        precio_item=_precio_item(formato_actual, toppings_sel, cat),
+        items=items,
+        total=_calcular_total(items),
+        error=session.pop("error_pedido", None),
+        mensaje=session.pop("mensaje_pedido", None),
+    )
+
+
+@pedido_bp.route("/pedido/seleccionar-formato", methods=["POST"])
+@requiere_login
+def seleccionar_formato():
+    cat = _catalogo()
+    formato_id = request.form.get("formato_id", "").strip()
+    formato = cat["formatos"].get(formato_id)
+    if not formato:
+        _error("Ese formato no existe o no estÃ¡ activo.")
+        return redirect(url_for("pedido.vista_pedido"))
+    b = _borrador()
+    b["formato_id"] = formato_id
+    b["sabores"] = b["sabores"][: int(formato.get("max_sabores", 1))]
+    _guardar_borrador(b)
+    return redirect(url_for("pedido.vista_pedido"))
+
+
+@pedido_bp.route("/pedido/sabor/<sabor_id>", methods=["POST"])
+@requiere_login
+def alternar_sabor(sabor_id):
+    cat = _catalogo()
+    b = _borrador()
+    formato = cat["formatos"].get(b["formato_id"])
+    if not formato:
+        _error("Elige primero un formato.")
+    elif sabor_id not in cat["sabores"]:
+        _error("Ese sabor no existe o no estÃ¡ activo.")
+    elif sabor_id in b["sabores"]:
+        b["sabores"].remove(sabor_id)
+    elif len(b["sabores"]) >= int(formato.get("max_sabores", 1)):
+        _error(f"{formato['nombre']} permite mÃ¡ximo {formato['max_sabores']} sabor(es).")
+    else:
+        b["sabores"].append(sabor_id)
+    _guardar_borrador(b)
+    return redirect(url_for("pedido.vista_pedido"))
+
+
+@pedido_bp.route("/pedido/topping/<topping_id>", methods=["POST"])
+@requiere_login
+def alternar_topping(topping_id):
+    cat = _catalogo()
+    b = _borrador()
+    if topping_id not in cat["toppings"]:
+        _error("Ese topping no existe o no estÃ¡ activo.")
+    elif topping_id in b["toppings"]:
+        b["toppings"].remove(topping_id)
+    else:
+        b["toppings"].append(topping_id)
+    _guardar_borrador(b)
+    return redirect(url_for("pedido.vista_pedido"))
+
+
+@pedido_bp.route("/pedido/agregar", methods=["POST"])
+@requiere_login
+def agregar_item():
+    cat = _catalogo()
+    b = _borrador()
+    formato = cat["formatos"].get(b["formato_id"])
+    if not formato:
+        _error("Debes seleccionar un formato activo.")
+        return redirect(url_for("pedido.vista_pedido"))
+
+    sabores_ids = [i for i in b["sabores"] if i in cat["sabores"]]
+    if len(sabores_ids) == 0:
+        _error("Debes elegir al menos un sabor.")
+        return redirect(url_for("pedido.vista_pedido"))
+    if len(sabores_ids) > int(formato.get("max_sabores", 1)):
+        _error(f"{formato['nombre']} permite mÃ¡ximo {formato['max_sabores']} sabor(es).")
+        return redirect(url_for("pedido.vista_pedido"))
+
+    toppings_ids = [i for i in b["toppings"] if i in cat["toppings"]]
+    nuevo_item = {
+        "formato_id": b["formato_id"],
+        "formato_nombre": formato.get("nombre"),
+        "sabores_nombres": [cat["sabores"][i].get("nombre") for i in sabores_ids],
+        "toppings_nombres": [cat["toppings"][i].get("nombre") for i in toppings_ids],
+        "subtotal": _precio_item(formato, toppings_ids, cat),
+    }
+    items = session.get("items_pedido", [])
+    items.append(nuevo_item)
+    session["items_pedido"] = items
+    session.pop("borrador", None)
+    return redirect(url_for("pedido.vista_pedido"))
+
+
+@pedido_bp.route("/pedido/quitar/<int:indice>", methods=["POST"])
+@requiere_login
+def quitar_item(indice):
+    items = session.get("items_pedido", [])
+    if 0 <= indice < len(items):
+        items.pop(indice)
+        session["items_pedido"] = items
+    return redirect(url_for("pedido.vista_pedido"))
+
+
+@pedido_bp.route("/pedido/confirmar", methods=["POST"])
+@requiere_login
+def confirmar_pedido():
+    items = session.get("items_pedido", [])
+    if not items:
+        _error("El pedido no tiene Ã­tems.")
+        return redirect(url_for("pedido.vista_pedido"))
+    total = _calcular_total(items)
+    try:
+        pedido_id = datos.guardar_pedido(Pedido(items, total).toDbConnection())
+    except Exception:
+        _error("No se pudo guardar el pedido. Revisa la conexiÃ³n a MongoDB Atlas.")
+        return redirect(url_for("pedido.vista_pedido"))
+    session.pop("items_pedido", None)
+    return redirect(url_for("ventas.vista_pago", pedido_id=pedido_id))
+
+
+========================================
+ARCHIVO: rutas_ventas.py
+========================================
+from datetime import date
+from flask import Blueprint, render_template, request, redirect, url_for, session
+import datos_mongo_ventas as datos
+from rutas_auth import requiere_login, requiere_admin
+
+ventas_bp = Blueprint("ventas", __name__)
+
+
+@ventas_bp.route("/pago/<pedido_id>", methods=["GET", "POST"])
+@requiere_login
+def vista_pago(pedido_id):
+    pedido = datos.obtener_pedido(pedido_id)
+    if not pedido:
+        session["error_pedido"] = "Pedido no encontrado."
+        return redirect(url_for("pedido.vista_pedido"))
+
+    if pedido.get("estado") == "pagado":
+        return redirect(url_for("ventas.vista_ticket", pedido_id=pedido_id))
+
+    total = float(pedido.get("total", 0))
+
+    if request.method == "POST":
+        metodo = request.form.get("metodo_pago", "Efectivo")
+        if metodo not in ("Efectivo", "QR", "Tarjeta"):
+            return render_template("pago.html", pedido=pedido, error="MÃ©todo de pago invÃ¡lido.")
+
+        if metodo == "Efectivo":
+            try:
+                monto_recibido = float(request.form.get("monto_recibido", 0))
+            except ValueError:
+                return render_template("pago.html", pedido=pedido, error="Ingresa un monto recibido vÃ¡lido.")
+
+            if monto_recibido < total:
+                return render_template(
+                    "pago.html",
+                    pedido=pedido,
+                    error=f"El monto recibido (Bs {monto_recibido:.2f}) es menor al total (Bs {total:.2f}).",
+                )
+            cambio = round(monto_recibido - total, 2)
+        else:
+            monto_recibido = total
+            cambio = 0.0
+
+        datos.registrar_pago(pedido_id, metodo, monto_recibido, cambio)
+        return redirect(url_for("ventas.vista_ticket", pedido_id=pedido_id))
+
+    return render_template("pago.html", pedido=pedido)
+
+
+@ventas_bp.route("/ticket/<pedido_id>", methods=["GET"])
+@requiere_login
+def vista_ticket(pedido_id):
+    pedido = datos.obtener_pedido(pedido_id)
+    if not pedido:
+        session["error_pedido"] = "Ticket no encontrado."
+        return redirect(url_for("pedido.vista_pedido"))
+    return render_template("ticket.html", pedido=pedido)
+
+
+@ventas_bp.route("/ventas", methods=["GET"])
+@requiere_admin
+def vista_ventas():
+    fecha_sel = request.args.get("fecha", "").strip() or date.today().isoformat()
+    try:
+        resumen = datos.obtener_resumen_ventas(fecha_sel)
+    except ValueError:
+        fecha_sel = date.today().isoformat()
+        resumen = datos.obtener_resumen_ventas(fecha_sel)
+
+    return render_template(
+        "ventas.html",
+        fecha=fecha_sel,
+        resumen=resumen,
+        mensaje=session.pop("mensaje_ventas", None),
+        error=session.pop("error_ventas", None),
+    )
+
+
+@ventas_bp.route("/ventas/anular/<pedido_id>", methods=["POST"])
+@requiere_admin
+def anular_pedido_ruta(pedido_id):
+    motivo = request.form.get("motivo", "").strip()
+    fecha_volver = request.form.get("fecha", date.today().isoformat())
+
+    if not motivo:
+        session["error_ventas"] = "Debes escribir un motivo obligatorio para anular el pedido."
+        return redirect(url_for("ventas.vista_ventas", fecha=fecha_volver))
+
+    datos.anular_pedido(pedido_id, motivo)
+    session["mensaje_ventas"] = "Pedido marcado como anulado y descontado del total recaudado."
+    return redirect(url_for("ventas.vista_ventas", fecha=fecha_volver))
+
+
+========================================
+ARCHIVO: models\pedidos.py
+========================================
+from datetime import datetime
+
+class Pedido :
+    def __init__(self,items, total):
+     self.items = items;
+     self.total=total;
+     self.fecha_hora=datetime.now();
+     self.estado='pendiente'; 
+    def toDbConnection(self): 
+     return {
+            "items": self.items,
+            "total": self.total,
+            "fecha_hora": self.fecha_hora,
+            "estado": self.estado,
+        }    
+
+
+========================================
+ARCHIVO: static\.gitkeep
+========================================
+
+
+
+========================================
+ARCHIVO: templates\base.html
+========================================
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <title>{% block title %}HeladerÃ­a{% endblock %}</title>
+    <style>
+        @media print {
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-light">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark no-print">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="/">ðŸ¦ HeladerÃ­a</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navMenu">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('catalogo.menu_cliente') }}">MenÃº Cliente</a>
+                    </li>
+                    {% if session.get('usuario') %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('pedido.vista_pedido') }}">Armar Pedido</a>
+                    </li>
+                    {% endif %}
+                    {% if session.get('rol') == 'admin' %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('catalogo.listar_catalogo') }}">CatÃ¡logo (CRUD)</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('ventas.vista_ventas') }}">Ventas y Caja</a>
+                    </li>
+                    {% endif %}
+                </ul>
+                <div class="d-flex align-items-center gap-2">
+                    {% if session.get('usuario') %}
+                        <span class="text-light small">{{ session.get('nombre_usuario') }} ({{ session.get('rol') }})</span>
+                        <a href="{{ url_for('auth.logout') }}" class="btn btn-outline-light btn-sm">Salir</a>
+                    {% else %}
+                        <a href="{{ url_for('auth.login') }}" class="btn btn-primary btn-sm">Iniciar SesiÃ³n</a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container mt-4 mb-5">
+        {% block content %}{% endblock %}
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
+
+
+========================================
+ARCHIVO: templates\catalogo_detalle.html
+========================================
+{% extends "base.html" %}
+{% block title %}Detalle de Producto{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <img src="{{ item.imagen }}" class="card-img-top" style="max-height:260px;object-fit:cover;" alt="{{ item.nombre }}">
+            <div class="card-body">
+                <span class="badge bg-secondary mb-2">{{ item.coleccion }} â€” {{ item.categoria }}</span>
+                <h3>{{ item.nombre }}</h3>
+                <p class="text-muted">{{ item.descripcion or 'Sin descripciÃ³n.' }}</p>
+                <ul class="list-group list-group-flush mb-3">
+                    <li class="list-group-item"><strong>Precio:</strong> Bs {{ "%.2f"|format(item.precio) }}</li>
+                    <li class="list-group-item"><strong>Stock:</strong> {{ item.stock }}</li>
+                    {% if item.coleccion == 'formatos' %}
+                    <li class="list-group-item"><strong>MÃ¡x. sabores:</strong> {{ item.max_sabores }}</li>
+                    {% endif %}
+                    <li class="list-group-item"><strong>Estado:</strong> {{ 'Activo' if item.activo else 'Inactivo' }}</li>
+                </ul>
+                <div class="d-flex gap-2">
+                    <a href="{{ url_for('catalogo.listar_catalogo') }}" class="btn btn-secondary">Volver</a>
+                    <a href="{{ url_for('catalogo.editar_item', coleccion=item.coleccion, item_id=item._id) }}" class="btn btn-warning">Editar</a>
+                    <a href="{{ url_for('catalogo.eliminar_item', coleccion=item.coleccion, item_id=item._id) }}" class="btn btn-danger">Eliminar</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+
+========================================
+ARCHIVO: templates\catalogo_editar.html
+========================================
+{% extends "base.html" %}
+{% block title %}Editar Producto{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-7">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h3 class="mb-3">Editar: {{ item.nombre }}</h3>
+                {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+                <form method="POST" enctype="multipart/form-data">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Nombre *</label>
+                            <input type="text" name="nombre" value="{{ item.nombre }}" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">CategorÃ­a</label>
+                            <input type="text" name="categoria" value="{{ item.categoria }}" class="form-control">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">DescripciÃ³n</label>
+                            <textarea name="descripcion" class="form-control" rows="2">{{ item.descripcion }}</textarea>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Precio (Bs)</label>
+                            <input type="number" step="0.5" min="0" name="precio" value="{{ item.precio }}" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Stock</label>
+                            <input type="number" min="0" name="stock" value="{{ item.stock }}" class="form-control" required>
+                        </div>
+                        {% if item.coleccion == 'formatos' %}
+                        <div class="col-md-4">
+                            <label class="form-label">MÃ¡x. Sabores</label>
+                            <input type="number" min="1" name="max_sabores" value="{{ item.max_sabores or 1 }}" class="form-control">
+                        </div>
+                        {% endif %}
+                        <div class="col-md-6">
+                            <label class="form-label">Reemplazar con Archivo</label>
+                            <input type="file" name="imagen_archivo" accept="image/*" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">O cambiar URL de Imagen</label>
+                            <input type="text" name="imagen_url" value="{{ item.imagen }}" class="form-control">
+                        </div>
+                        <div class="col-12 form-check ms-2">
+                            <input type="checkbox" name="activo" class="form-check-input" id="chkActivo" {{ 'checked' if item.activo }}>
+                            <label class="form-check-label" for="chkActivo">Activo</label>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <a href="{{ url_for('catalogo.listar_catalogo') }}" class="btn btn-secondary">Cancelar</a>
+                        <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+
+========================================
+ARCHIVO: templates\catalogo_eliminar.html
+========================================
+{% extends "base.html" %}
+{% block title %}Confirmar EliminaciÃ³n{% endblock %}
+{% block content %}
+<div class="row justify-content-center mt-5">
+    <div class="col-md-5">
+        <div class="card border-danger shadow-sm">
+            <div class="card-body text-center p-4">
+                <h4 class="text-danger mb-3">Â¿Eliminar definitivamente?</h4>
+                <p>EstÃ¡s a punto de eliminar <strong>{{ item.nombre }}</strong> ({{ item.coleccion }}). Esta acciÃ³n no se puede deshacer.</p>
+                <form method="POST" class="d-flex justify-content-center gap-2 mt-4">
+                    <a href="{{ url_for('catalogo.listar_catalogo') }}" class="btn btn-secondary">Cancelar</a>
+                    <button type="submit" class="btn btn-danger">SÃ­, Eliminar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+
+========================================
+ARCHIVO: templates\catalogo_lista.html
+========================================
+{% extends "base.html" %}
+{% block title %}GestiÃ³n de CatÃ¡logo{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>AdministraciÃ³n del CatÃ¡logo</h2>
+    <div class="d-flex gap-2">
+        <form action="{{ url_for('catalogo.sembrar_datos') }}" method="POST">
+            <button type="submit" class="btn btn-outline-secondary">Cargar Datos Base</button>
+        </form>
+        <a href="{{ url_for('catalogo.nuevo_item') }}" class="btn btn-success">+ Nuevo Producto</a>
+    </div>
+</div>
+
+{% if mensaje %}<div class="alert alert-success">{{ mensaje }}</div>{% endif %}
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+<form method="GET" class="card card-body shadow-sm mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small fw-bold">Buscar por nombre</label>
+            <input type="text" name="busqueda" value="{{ filtros.busqueda }}" class="form-control" placeholder="Ej. Chocolate...">
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-bold">Tipo</label>
+            <select name="coleccion" class="form-select">
+                <option value="">Todos</option>
+                <option value="formatos" {{ 'selected' if filtros.coleccion == 'formatos' }}>Formatos</option>
+                <option value="sabores" {{ 'selected' if filtros.coleccion == 'sabores' }}>Sabores</option>
+                <option value="toppings" {{ 'selected' if filtros.coleccion == 'toppings' }}>Toppings</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-bold">CategorÃ­a</label>
+            <select name="categoria" class="form-select">
+                <option value="">Todas</option>
+                {% for c in categorias %}
+                <option value="{{ c }}" {{ 'selected' if filtros.categoria == c }}>{{ c }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-bold">Precio MÃ­n (Bs)</label>
+            <input type="number" step="0.5" name="precio_min" value="{{ filtros.precio_min }}" class="form-control">
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-bold">Precio MÃ¡x (Bs)</label>
+            <input type="number" step="0.5" name="precio_max" value="{{ filtros.precio_max }}" class="form-control">
+        </div>
+        <div class="col-md-1 d-grid">
+            <button type="submit" class="btn btn-primary">Filtrar</button>
+        </div>
+    </div>
+</form>
+
+<div class="table-responsive bg-white shadow-sm rounded">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-dark">
+            <tr>
+                <th>Imagen</th>
+                <th>Nombre</th>
+                <th>Tipo / CategorÃ­a</th>
+                <th>Precio</th>
+                <th>Stock</th>
+                <th>Estado (1 clic)</th>
+                <th class="text-end">Acciones CRUD</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in productos %}
+            <tr>
+                <td><img src="{{ p.imagen }}" width="55" height="55" style="object-fit:cover;" class="rounded"></td>
+                <td>
+                    <strong>{{ p.nombre }}</strong>
+                    {% if p.coleccion == 'formatos' %}<br><small class="text-muted">MÃ¡x. {{ p.max_sabores }} sabor(es)</small>{% endif %}
+                </td>
+                <td><span class="badge bg-secondary">{{ p.coleccion }}</span> {{ p.categoria }}</td>
+                <td>Bs {{ "%.2f"|format(p.precio) }}</td>
+                <td>{{ p.stock }}</td>
+                <td>
+                    <form action="{{ url_for('catalogo.toggle_item', coleccion=p.coleccion, item_id=p._id) }}" method="POST">
+                        <button type="submit" class="btn btn-sm {{ 'btn-success' if p.activo else 'btn-outline-secondary' }}">
+                            {{ 'Activo' if p.activo else 'Inactivo' }}
+                        </button>
+                    </form>
+                </td>
+                <td class="text-end">
+                    <a href="{{ url_for('catalogo.detalle_item', coleccion=p.coleccion, item_id=p._id) }}" class="btn btn-sm btn-info text-white">Ver</a>
+                    <a href="{{ url_for('catalogo.editar_item', coleccion=p.coleccion, item_id=p._id) }}" class="btn btn-sm btn-warning">Editar</a>
+                    <a href="{{ url_for('catalogo.eliminar_item', coleccion=p.coleccion, item_id=p._id) }}" class="btn btn-sm btn-danger">Eliminar</a>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="text-center py-4 text-muted">No se encontraron productos con esos filtros.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
+
+
+========================================
+ARCHIVO: templates\catalogo_nuevo.html
+========================================
+{% extends "base.html" %}
+{% block title %}Nuevo Producto{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-7">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h3 class="mb-3">Crear Nuevo Ãtem del CatÃ¡logo</h3>
+                {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+                <form method="POST" enctype="multipart/form-data">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Tipo de Ãtem</label>
+                            <select name="coleccion" class="form-select">
+                                <option value="sabores">Sabor</option>
+                                <option value="formatos">Formato (Cono, Vaso, Pote)</option>
+                                <option value="toppings">Topping</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">CategorÃ­a</label>
+                            <input type="text" name="categoria" class="form-control" placeholder="Ej. Cremas, Al agua, Premium">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">Nombre *</label>
+                            <input type="text" name="nombre" class="form-control" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">DescripciÃ³n</label>
+                            <textarea name="descripcion" class="form-control" rows="2"></textarea>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Precio (Bs)</label>
+                            <input type="number" step="0.5" min="0" name="precio" value="0" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Stock</label>
+                            <input type="number" min="0" name="stock" value="10" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">MÃ¡x. Sabores (Formatos)</label>
+                            <input type="number" min="1" name="max_sabores" value="1" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Subir Imagen (Archivo)</label>
+                            <input type="file" name="imagen_archivo" accept="image/*" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">O pegar URL de Imagen</label>
+                            <input type="url" name="imagen_url" class="form-control" placeholder="https://...">
+                        </div>
+                        <div class="col-12 form-check ms-2">
+                            <input type="checkbox" name="activo" class="form-check-input" id="chkActivo" checked>
+                            <label class="form-check-label" for="chkActivo">Activo en el menÃº</label>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <a href="{{ url_for('catalogo.listar_catalogo') }}" class="btn btn-secondary">Cancelar</a>
+                        <button type="submit" class="btn btn-success">Guardar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+
+========================================
+ARCHIVO: templates\index.html
+========================================
+{% extends 'base.html' %}
+
+{% block title %}Inicio - HeladerÃ­a{% endblock %}
+
+{% block content %}
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+{% if mensaje %}<div class="alert alert-success">{{ mensaje }}</div>{% endif %}
+
+<div class="text-center py-5">
+    <h1 class="display-5 fw-bold">Bienvenido a la HeladerÃ­a</h1>
+    <p class="lead text-muted mb-4">Sistema integral de catÃ¡logo, pedidos, cobro y cierre de caja</p>
+    <div class="d-flex justify-content-center gap-3 flex-wrap">
+        <a href="{{ url_for('catalogo.menu_cliente') }}" class="btn btn-outline-primary btn-lg">Ver MenÃº PÃºblico</a>
+        <a href="{{ url_for('pedido.vista_pedido') }}" class="btn btn-success btn-lg">Tomar Pedido</a>
+        {% if session.get('rol') == 'admin' %}
+            <a href="{{ url_for('catalogo.listar_catalogo') }}" class="btn btn-dark btn-lg">Administrar CatÃ¡logo</a>
+            <a href="{{ url_for('ventas.vista_ventas') }}" class="btn btn-warning btn-lg">Cierre de Caja</a>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+
+========================================
+ARCHIVO: templates\login.html
+========================================
+{% extends "base.html" %}
+{% block title %}Iniciar SesiÃ³n{% endblock %}
+{% block content %}
+<div class="row justify-content-center mt-5">
+    <div class="col-md-5">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h3 class="card-title text-center mb-4">Acceso al Sistema</h3>
+                {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+                <form method="POST">
+                    <div class="mb-3">
+                        <label class="form-label">Usuario</label>
+                        <input type="text" name="username" class="form-control" required autofocus>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">ContraseÃ±a</label>
+                        <input type="password" name="password" class="form-control" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Ingresar</button>
+                </form>
+                <hr>
+                <div class="small text-muted">
+                    <strong>Usuarios por defecto:</strong><br>
+                    Admin: <code>admin</code> / <code>admin123</code><br>
+                    Vendedor: <code>vendedor</code> / <code>vendedor123</code>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+
+========================================
+ARCHIVO: templates\menu.html
+========================================
+{% extends "base.html" %}
+{% block title %}MenÃº de la HeladerÃ­a{% endblock %}
+{% block content %}
+<h2 class="mb-4 text-center">Nuestro MenÃº Disponible</h2>
+
+<h4 class="mt-4">1. Formatos</h4>
+<div class="row g-3 mb-4">
+    {% for f in formatos %}
+    <div class="col-md-4">
+        <div class="card h-100 shadow-sm">
+            <img src="{{ f.imagen or '/static/uploads/default.svg' }}" class="card-img-top" style="height:160px;object-fit:cover;" alt="{{ f.nombre }}">
+            <div class="card-body">
+                <h5 class="card-title">{{ f.nombre }}</h5>
+                <p class="text-muted small">{{ f.descripcion }}</p>
+                <span class="badge bg-primary fs-6">Bs {{ "%.2f"|format(f.precio) }}</span>
+                <span class="badge bg-secondary">Hasta {{ f.max_sabores }} sabor(es)</span>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <p class="text-muted">No hay formatos disponibles por el momento.</p>
+    {% endfor %}
+</div>
+
+<h4 class="mt-4">2. Sabores por CategorÃ­a</h4>
+{% for cat, lista in grupos.items() %}
+<h5 class="text-primary mt-3">{{ cat }}</h5>
+<div class="row g-3 mb-3">
+    {% for s in lista %}
+    <div class="col-md-3">
+        <div class="card h-100 shadow-sm">
+            <img src="{{ s.imagen or '/static/uploads/default.svg' }}" class="card-img-top" style="height:130px;object-fit:cover;" alt="{{ s.nombre }}">
+            <div class="card-body">
+                <h6 class="card-title mb-1">{{ s.nombre }}</h6>
+                <p class="text-muted small mb-0">{{ s.descripcion }}</p>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<p class="text-muted">No hay sabores disponibles por el momento.</p>
+{% endfor %}
+
+<h4 class="mt-4">3. Toppings Adicionales</h4>
+<div class="row g-3">
+    {% for t in toppings %}
+    <div class="col-md-3">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body d-flex justify-content-between align-items-center">
+                <span>{{ t.nombre }}</span>
+                <span class="badge bg-info text-dark">+Bs {{ "%.2f"|format(t.precio) }}</span>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <p class="text-muted">No hay toppings disponibles.</p>
+    {% endfor %}
+</div>
+{% endblock %}
+
+
+========================================
+ARCHIVO: templates\pago.html
+========================================
+{% extends "base.html" %}
+{% block title %}Cobrar Pedido{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h3 class="mb-3">Registro de Pago</h3>
+                {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+                <ul class="list-group mb-3">
+                    {% for item in pedido['items'] %}
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>{{ item.formato_nombre }} ({{ item.sabores_nombres | join(', ') }})</span>
+                        <strong>Bs {{ "%.2f"|format(item.subtotal) }}</strong>
+                    </li>
+                    {% endfor %}
+                </ul>
+
+                <div class="alert alert-primary d-flex justify-content-between fs-4 fw-bold">
+                    <span>Total a Cobrar:</span>
+                    <span>Bs {{ "%.2f"|format(pedido.total) }}</span>
+                </div>
+
+                <form method="POST">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">MÃ©todo de Pago</label>
+                        <select name="metodo_pago" id="metodoPago" class="form-select" onchange="toggleEfectivo()">
+                            <option value="Efectivo">Efectivo</option>
+                            <option value="QR">QR</option>
+                            <option value="Tarjeta">Tarjeta</option>
+                        </select>
+                    </div>
+
+                    <div id="bloqueEfectivo" class="mb-3">
+                        <label class="form-label fw-bold">Monto Recibido (Bs)</label>
+                        <input type="number" step="0.5" min="{{ pedido.total }}" value="{{ pedido.total }}"
+                               name="monto_recibido" id="montoRecibido" class="form-control" oninput="calcularCambio()">
+                        <div class="mt-2 fs-5">Cambio a devolver: <strong class="text-success" id="textoCambio">Bs 0.00</strong></div>
+                    </div>
+
+                    <button type="submit" class="btn btn-success w-100 btn-lg">Confirmar Pago y Emitir Ticket</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script id="scriptPago" data-total="{{ pedido.total }}">
+const totalPedido = parseFloat(document.getElementById('scriptPago').dataset.total) || 0;
+function toggleEfectivo() {
+    const metodo = document.getElementById('metodoPago').value;
+    document.getElementById('bloqueEfectivo').style.display = (metodo === 'Efectivo') ? 'block' : 'none';
+}
+function calcularCambio() {
+    const recibido = parseFloat(document.getElementById('montoRecibido').value) || 0;
+    const cambio = Math.max(0, recibido - totalPedido);
+    document.getElementById('textoCambio').innerText = 'Bs ' + cambio.toFixed(2);
+}
+</script>
+{% endblock %}
+
+
+========================================
+ARCHIVO: templates\pedidos.html
+========================================
+{% extends "base.html" %}
+
+{% block title %}Nuevo pedido{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+  <h2 class="mb-4">Armado de Pedido</h2>
+
+  {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+  {% if mensaje %}<div class="alert alert-success">{{ mensaje }}</div>{% endif %}
+
+  <div class="row g-4">
+    <!-- Armar el Ã­tem -->
+    <div class="col-md-7">
+      <div class="card shadow-sm mb-3">
+        <div class="card-body">
+          <label class="form-label fw-bold">1. Elige el formato</label>
+          <div class="d-flex flex-wrap gap-2">
+            {% for f in formatos %}
+            <form action="{{ url_for('pedido.seleccionar_formato') }}" method="POST">
+              <button type="submit" name="formato_id" value="{{ f._id }}"
+                      class="btn {{ 'btn-primary' if formato_actual and (formato_actual._id|string) == (f._id|string) else 'btn-outline-primary' }}">
+                {{ f.nombre }} â€” Bs {{ "%.2f"|format(f.precio) }}
+                <small>(mÃ¡x. {{ f.max_sabores }})</small>
+              </button>
+            </form>
+            {% else %}
+            <span class="text-muted">No hay formatos activos.</span>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm mb-3">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <label class="form-label fw-bold mb-0">2. Elige los sabores</label>
+            {% if formato_actual %}
+              <span class="badge bg-primary">{{ sabores_sel|length }} de {{ max_sabores }}</span>
+            {% else %}
+              <span class="badge bg-secondary">Elige un formato primero</span>
+            {% endif %}
+          </div>
+          {% for categoria, lista in grupos.items() %}
+          <div class="fw-semibold mt-2">{{ categoria }}</div>
+          <div class="d-flex flex-wrap gap-2 mt-1">
+            {% for s in lista %}
+            {% set marcado = (s._id|string) in sabores_sel %}
+            <form action="{{ url_for('pedido.alternar_sabor', sabor_id=s._id) }}" method="POST">
+              <button type="submit"
+                      class="btn btn-sm {{ 'btn-success' if marcado else 'btn-outline-secondary' }}"
+                      {% if not formato_actual or (not marcado and sabores_sel|length >= max_sabores) %}disabled{% endif %}>
+                {{ 'âœ“ ' if marcado }}{{ s.nombre }}
+              </button>
+            </form>
+            {% endfor %}
+          </div>
+          {% else %}
+          <span class="text-muted">No hay sabores activos.</span>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="card shadow-sm mb-3">
+        <div class="card-body">
+          <label class="form-label fw-bold">3. Toppings (opcional)</label>
+          <div class="d-flex flex-wrap gap-2">
+            {% for t in toppings %}
+            {% set marcado = (t._id|string) in toppings_sel %}
+            <form action="{{ url_for('pedido.alternar_topping', topping_id=t._id) }}" method="POST">
+              <button type="submit" class="btn btn-sm {{ 'btn-info' if marcado else 'btn-outline-secondary' }}">
+                {{ 'âœ“ ' if marcado }}{{ t.nombre }} (+Bs {{ "%.2f"|format(t.precio) }})
+              </button>
+            </form>
+            {% else %}
+            <span class="text-muted">No hay toppings activos.</span>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <form action="{{ url_for('pedido.agregar_item') }}" method="POST" class="d-flex align-items-center gap-3">
+        <button type="submit" class="btn btn-success"
+                {% if not formato_actual or sabores_sel|length == 0 %}disabled{% endif %}>
+          + Agregar Ã­tem al pedido
+        </button>
+        <div>Precio de este Ã­tem: <strong>Bs {{ "%.2f"|format(precio_item) }}</strong></div>
+      </form>
+    </div>
+
+    <!-- Resumen del pedido -->
+    <div class="col-md-5">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <h5 class="card-title mb-3">Ãtems del Pedido</h5>
+          {% if items %}
+          <ul class="list-group mb-3">
+            {% for item in items %}
+            <li class="list-group-item d-flex justify-content-between align-items-start">
+              <div>
+                <strong>{{ item.formato_nombre }}</strong> â€” Bs {{ "%.2f"|format(item.subtotal) }}<br>
+                <small class="text-muted">Sabores: {{ item.sabores_nombres | join(", ") }}</small>
+                {% if item.toppings_nombres %}<br><small class="text-info">Toppings: {{ item.toppings_nombres | join(", ") }}</small>{% endif %}
+              </div>
+              <form action="{{ url_for('pedido.quitar_item', indice=loop.index0) }}" method="POST">
+                <button type="submit" class="btn btn-sm btn-outline-danger">Quitar</button>
+              </form>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <p class="text-muted text-center py-3">AÃºn no hay Ã­tems en el pedido.</p>
+          {% endif %}
+
+          <div class="d-flex justify-content-between align-items-center fs-4 fw-bold border-top pt-3">
+            <span>TOTAL:</span><span class="text-success">Bs {{ "%.2f"|format(total) }}</span>
+          </div>
+          <form action="{{ url_for('pedido.confirmar_pedido') }}" method="POST">
+            <button type="submit" class="btn btn-primary w-100 mt-3" {% if not items %}disabled{% endif %}>
+              Confirmar pedido
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+
+========================================
+ARCHIVO: templates\ticket.html
+========================================
+{% extends "base.html" %}
+{% block title %}Ticket #{{ pedido.numero_ticket }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-5">
+        <div class="card shadow-sm p-4 font-monospace">
+            <div class="text-center border-bottom pb-2 mb-3">
+                <h4 class="mb-0">HELADERÃA ARTESANAL</h4>
+                <small>Ticket NÂ° {{ pedido.numero_ticket }}</small><br>
+                <small>{{ pedido.fecha_pago.strftime('%d/%m/%Y %H:%M:%S') if pedido.fecha_pago else '' }}</small>
+            </div>
+
+            {% for item in pedido['items'] %}
+            <div class="mb-2">
+                <div class="d-flex justify-content-between">
+                    <strong>{{ item.formato_nombre }}</strong>
+                    <span>Bs {{ "%.2f"|format(item.subtotal) }}</span>
+                </div>
+                <small class="d-block">Sabores: {{ item.sabores_nombres | join(', ') }}</small>
+                {% if item.toppings_nombres %}
+                <small class="d-block">Toppings: {{ item.toppings_nombres | join(', ') }}</small>
+                {% endif %}
+            </div>
+            {% endfor %}
+
+            <div class="border-top pt-2 mt-2">
+                <div class="d-flex justify-content-between fw-bold fs-5">
+                    <span>TOTAL:</span>
+                    <span>Bs {{ "%.2f"|format(pedido.total) }}</span>
+                </div>
+                <div class="d-flex justify-content-between small">
+                    <span>MÃ©todo de pago:</span>
+                    <span>{{ pedido.metodo_pago }}</span>
+                </div>
+                {% if pedido.metodo_pago == 'Efectivo' %}
+                <div class="d-flex justify-content-between small">
+                    <span>Recibido:</span>
+                    <span>Bs {{ "%.2f"|format(pedido.monto_recibido) }}</span>
+                </div>
+                <div class="d-flex justify-content-between small">
+                    <span>Cambio:</span>
+                    <span>Bs {{ "%.2f"|format(pedido.cambio) }}</span>
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="text-center mt-4 no-print d-flex gap-2 justify-content-center">
+                <button onclick="window.print()" class="btn btn-primary">Imprimir Ticket</button>
+                <a href="{{ url_for('pedido.vista_pedido') }}" class="btn btn-success">Nuevo Pedido</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+
+========================================
+ARCHIVO: templates\ventas.html
+========================================
+{% extends "base.html" %}
+{% block title %}Ventas del DÃ­a y Cierre de Caja{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <h2>Ventas del DÃ­a y Cierre de Caja</h2>
+    <form method="GET" class="d-flex gap-2 align-items-center">
+        <label class="fw-bold mb-0">Fecha:</label>
+        <input type="date" name="fecha" value="{{ fecha }}" class="form-control">
+        <button type="submit" class="btn btn-primary">Consultar</button>
+    </form>
+</div>
+
+{% if mensaje %}<div class="alert alert-success">{{ mensaje }}</div>{% endif %}
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card text-bg-success shadow-sm h-100">
+            <div class="card-body">
+                <h6>Total Recaudado</h6>
+                <h2 class="fw-bold mb-0">Bs {{ "%.2f"|format(resumen.total_recaudado) }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-bg-primary shadow-sm h-100">
+            <div class="card-body">
+                <h6>Pedidos Pagados</h6>
+                <h2 class="fw-bold mb-0">{{ resumen.cantidad_pagados }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h6 class="fw-bold">Top 3 Sabores</h6>
+                <ol class="mb-0 ps-3">
+                    {% for nombre, cant in resumen.top_sabores %}
+                    <li>{{ nombre }} ({{ cant }})</li>
+                    {% else %}<li class="text-muted">Sin datos</li>{% endfor %}
+                </ol>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h6 class="fw-bold">Top 3 Formatos</h6>
+                <ol class="mb-0 ps-3">
+                    {% for nombre, cant in resumen.top_formatos %}
+                    <li>{{ nombre }} ({{ cant }})</li>
+                    {% else %}<li class="text-muted">Sin datos</li>{% endfor %}
+                </ol>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="table-responsive bg-white shadow-sm rounded">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-dark">
+            <tr>
+                <th>Hora / Ticket</th>
+                <th>Ãtems del Pedido</th>
+                <th>MÃ©todo</th>
+                <th>Total</th>
+                <th>Estado</th>
+                <th>Anular Pedido</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in resumen.pedidos %}
+            <tr class="{{ 'table-danger' if p.estado == 'anulado' }}">
+                <td>
+                    <strong>#{{ p.numero_ticket or 'S/N' }}</strong><br>
+                    <small>{{ p.fecha_hora.strftime('%H:%M:%S') }}</small>
+                </td>
+                <td>
+                    {% for it in p['items'] %}
+                    <div class="small">
+                        <strong>{{ it.formato_nombre }}</strong>: {{ it.sabores_nombres | join(', ') }}
+                        {% if it.toppings_nombres %} (+ {{ it.toppings_nombres | join(', ') }}){% endif %}
+                    </div>
+                    {% endfor %}
+                </td>
+                <td>{{ p.metodo_pago or '-' }}</td>
+                <td class="fw-bold">Bs {{ "%.2f"|format(p.total) }}</td>
+                <td>
+                    {% if p.estado == 'pagado' %}
+                        <span class="badge bg-success">Pagado</span>
+                    {% else %}
+                        <span class="badge bg-danger">Anulado</span>
+                        <div class="small text-danger mt-1">Motivo: {{ p.motivo_anulacion }}</div>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if p.estado == 'pagado' %}
+                    <form action="{{ url_for('ventas.anular_pedido_ruta', pedido_id=p._id) }}" method="POST" class="d-flex gap-1">
+                        <input type="hidden" name="fecha" value="{{ fecha }}">
+                        <input type="text" name="motivo" class="form-control form-control-sm" placeholder="Motivo obligatorio" required>
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Anular</button>
+                    </form>
+                    {% else %}
+                    <span class="text-muted small">Sin acciÃ³n</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="text-center py-4 text-muted">No hay ventas registradas en esta fecha.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
+
+
