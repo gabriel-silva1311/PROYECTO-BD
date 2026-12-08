@@ -17,6 +17,10 @@ def vista_pago(pedido_id):
     if pedido.get("estado") == "pagado":
         return redirect(url_for("ventas.vista_ticket", pedido_id=pedido_id))
 
+    if pedido.get("estado") in ("cancelado", "anulado"):
+        session["error_pendientes"] = "Ese pedido está cancelado o anulado y no se puede cobrar."
+        return redirect(url_for("pendientes.vista_pendientes"))
+
     total = float(pedido.get("total", 0))
 
     if request.method == "POST":
