@@ -1,4 +1,3 @@
-from datetime import date, timedelta
 from datetime import date
 from flask import Blueprint, render_template, request, redirect, url_for, session
 import datos_mongo_ventas as datos
