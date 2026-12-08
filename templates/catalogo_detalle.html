@@ -19,8 +19,8 @@
                 </ul>
                 <div class="d-flex gap-2">
                     <a href="{{ url_for('catalogo.listar_catalogo') }}" class="btn btn-secondary">Volver</a>
-                    <a href="{{ url_for('catalogo.editar_item', coleccion=item.coleccion, item_id=item._id) }}" class="btn btn-warning">Editar</a>
-                    <a href="{{ url_for('catalogo.eliminar_item', coleccion=item.coleccion, item_id=item._id) }}" class="btn btn-danger">Eliminar</a>
+                    <a href="{{ url_for('catalogo.editar_item', item_id=item._id) }}" class="btn btn-warning">Editar</a>
+                 <a href="{{ url_for('catalogo.eliminar_item', item_id=item._id) }}" class="btn btn-danger">Eliminar</a>
                 </div>
             </div>
         </div>

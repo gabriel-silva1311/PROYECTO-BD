@@ -35,6 +35,12 @@
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('ventas.vista_ventas') }}">Ventas y Caja</a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('ventas.reporte_ventas') }}">Reportes</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('ventas.historial_cajas') }}">Historial Cajas</a>
+                    </li>
                     {% endif %}
                 </ul>
                 <div class="d-flex align-items-center gap-2">
@@ -47,7 +53,7 @@
                 </div>
             </div>
         </div>
-    </div>
+    
 </nav>
 
     <main class="container mt-4 mb-5">

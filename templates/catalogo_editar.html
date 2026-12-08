@@ -35,14 +35,18 @@
                             <input type="number" min="1" name="max_sabores" value="{{ item.max_sabores or 1 }}" class="form-control">
                         </div>
                         {% endif %}
-                        <div class="col-md-6">
-                            <label class="form-label">Reemplazar con Archivo</label>
-                            <input type="file" name="imagen_archivo" accept="image/*" class="form-control">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label">O cambiar URL de Imagen</label>
-                            <input type="text" name="imagen_url" value="{{ item.imagen }}" class="form-control">
-                        </div>
+                        <div class="col-12">
+                         <label class="form-label d-block">Imagen actual</label>
+                         <img src="{{ item.imagen }}" width="90" height="90" style="object-fit:cover;" class="rounded border mb-2">
+                     </div>
+                     <div class="col-md-6">
+                         <label class="form-label">Reemplazar con Archivo</label>
+                         <input type="file" name="imagen_archivo" accept="image/*" class="form-control">
+                     </div>
+                     <div class="col-md-6">
+                         <label class="form-label">O URL de Imagen (vacío = imagen por defecto)</label>
+                         <input type="text" name="imagen_url" value="{{ item.imagen }}" class="form-control">
+                     </div>
                         <div class="col-12 form-check ms-2">
                             <input type="checkbox" name="activo" class="form-check-input" id="chkActivo" {{ 'checked' if item.activo }}>
                             <label class="form-check-label" for="chkActivo">Activo</label>

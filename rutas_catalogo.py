@@ -9,9 +9,18 @@ from rutas_auth import requiere_admin
 catalogo_bp = Blueprint("catalogo", __name__)
 
 
-def _procesar_imagen(request_obj, imagen_actual=datos.IMAGEN_DEFECTO):
+EXTENSIONES_PERMITIDAS = {"png", "jpg", "jpeg", "gif", "webp", "svg"}
+
+
+def _extension_valida(filename):
+    return "." in filename and filename.rsplit(".", 1)[1].lower() in EXTENSIONES_PERMITIDAS
+
+
+def _procesar_imagen(request_obj, imagen_actual=datos.IMAGEN_DEFECTO, es_edicion=False):
     archivo = request_obj.files.get("imagen_archivo")
     if archivo and archivo.filename:
+        if not _extension_valida(archivo.filename):
+            raise ValueError("Formato de imagen no válido. Usa PNG, JPG, WEBP, GIF o SVG.")
         nombre_seguro = f"{int(time.time())}_{secure_filename(archivo.filename)}"
         ruta_guardado = os.path.join("static", "uploads", nombre_seguro)
         archivo.save(ruta_guardado)
@@ -20,6 +29,9 @@ def _procesar_imagen(request_obj, imagen_actual=datos.IMAGEN_DEFECTO):
     url_manual = request_obj.form.get("imagen_url", "").strip()
     if url_manual:
         return url_manual
+
+    if es_edicion:
+        return datos.IMAGEN_DEFECTO
 
     return imagen_actual or datos.IMAGEN_DEFECTO
 
@@ -44,6 +56,12 @@ def menu_cliente():
 
 @catalogo_bp.route("/catalogo", methods=["GET"])
 @requiere_admin
+def redirigir_catalogo():
+    return redirect(url_for("catalogo.listar_catalogo", **request.args))
+
+
+@catalogo_bp.route("/products", methods=["GET"])
+@requiere_admin
 def listar_catalogo():
     coleccion = request.args.get("coleccion", "").strip()
     busqueda = request.args.get("busqueda", "").strip()
@@ -51,8 +69,17 @@ def listar_catalogo():
     p_min_str = request.args.get("precio_min", "").strip()
     p_max_str = request.args.get("precio_max", "").strip()
 
-    precio_min = float(p_min_str) if p_min_str != "" else None
-    precio_max = float(p_max_str) if p_max_str != "" else None
+    try:
+        precio_min = float(p_min_str) if p_min_str != "" else None
+    except ValueError:
+        precio_min = None
+        p_min_str = ""
+
+    try:
+        precio_max = float(p_max_str) if p_max_str != "" else None
+    except ValueError:
+        precio_max = None
+        p_max_str = ""
 
     productos = datos.listar_catalogo(coleccion, busqueda, categoria, precio_min, precio_max)
     categorias = datos.obtener_categorias()
@@ -73,7 +100,7 @@ def listar_catalogo():
     )
 
 
-@catalogo_bp.route("/catalogo/new", methods=["GET", "POST"])
+@catalogo_bp.route("/products/new", methods=["GET", "POST"])
 @requiere_admin
 def nuevo_item():
     if request.method == "POST":
@@ -96,13 +123,18 @@ def nuevo_item():
         if coleccion == "formatos" and max_sabores < 1:
             return render_template("catalogo_nuevo.html", error="Un formato debe permitir al menos 1 sabor.")
 
+        try:
+            imagen = _procesar_imagen(request)
+        except ValueError as e:
+            return render_template("catalogo_nuevo.html", error=str(e))
+
         doc = {
             "nombre": nombre,
             "descripcion": descripcion,
             "precio": round(precio, 2),
             "stock": stock,
             "categoria": categoria,
-            "imagen": _procesar_imagen(request),
+            "imagen": imagen,
             "activo": request.form.get("activo") == "on",
         }
         if coleccion == "formatos":
@@ -115,20 +147,20 @@ def nuevo_item():
     return render_template("catalogo_nuevo.html")
 
 
-@catalogo_bp.route("/catalogo/<coleccion>/<item_id>", methods=["GET"])
+@catalogo_bp.route("/products/<item_id>", methods=["GET"])
 @requiere_admin
-def detalle_item(coleccion, item_id):
-    item = datos.obtener_item(coleccion, item_id)
+def detalle_item(item_id):
+    item = datos.obtener_producto_por_id(item_id)
     if not item:
         session["error_cat"] = "Producto no encontrado."
         return redirect(url_for("catalogo.listar_catalogo"))
     return render_template("catalogo_detalle.html", item=item)
 
 
-@catalogo_bp.route("/catalogo/<coleccion>/<item_id>/edit", methods=["GET", "POST"])
+@catalogo_bp.route("/products/<item_id>/edit", methods=["GET", "POST"])
 @requiere_admin
-def editar_item(coleccion, item_id):
-    item = datos.obtener_item(coleccion, item_id)
+def editar_item(item_id):
+    item = datos.obtener_producto_por_id(item_id)
     if not item:
         session["error_cat"] = "Producto no encontrado."
         return redirect(url_for("catalogo.listar_catalogo"))
@@ -136,7 +168,7 @@ def editar_item(coleccion, item_id):
     if request.method == "POST":
         nombre = request.form.get("nombre", "").strip()
         descripcion = request.form.get("descripcion", "").strip()
-        categoria = request.form.get("categoria", "").strip() or coleccion.capitalize()
+        categoria = request.form.get("categoria", "").strip() or item["coleccion"].capitalize()
 
         try:
             precio = float(request.form.get("precio", 0))
@@ -147,8 +179,13 @@ def editar_item(coleccion, item_id):
 
         if not nombre or precio < 0 or stock < 0:
             return render_template("catalogo_editar.html", item=item, error="Nombre obligatorio y valores no negativos.")
-        if coleccion == "formatos" and max_sabores < 1:
+        if item["coleccion"] == "formatos" and max_sabores < 1:
             return render_template("catalogo_editar.html", item=item, error="Mínimo 1 sabor permitido.")
+
+        try:
+            imagen = _procesar_imagen(request, item.get("imagen"), es_edicion=True)
+        except ValueError as e:
+            return render_template("catalogo_editar.html", item=item, error=str(e))
 
         actualizado = {
             "nombre": nombre,
@@ -156,41 +193,40 @@ def editar_item(coleccion, item_id):
             "precio": round(precio, 2),
             "stock": stock,
             "categoria": categoria,
-            "imagen": _procesar_imagen(request, item.get("imagen")),
+            "imagen": imagen,
             "activo": request.form.get("activo") == "on",
         }
-        if coleccion == "formatos":
+        if item["coleccion"] == "formatos":
             actualizado["max_sabores"] = max_sabores
 
-        datos.actualizar_item(coleccion, item_id, actualizado)
+        datos.actualizar_producto_por_id(item_id, actualizado)
         session["mensaje_cat"] = f"'{nombre}' actualizado."
         return redirect(url_for("catalogo.listar_catalogo"))
 
     return render_template("catalogo_editar.html", item=item)
 
 
-@catalogo_bp.route("/catalogo/<coleccion>/<item_id>/delete", methods=["GET", "POST"])
+@catalogo_bp.route("/products/<item_id>/delete", methods=["GET", "POST"])
 @requiere_admin
-def eliminar_item(coleccion, item_id):
-    item = datos.obtener_item(coleccion, item_id)
+def eliminar_item(item_id):
+    item = datos.obtener_producto_por_id(item_id)
     if not item:
         session["error_cat"] = "Producto no encontrado."
         return redirect(url_for("catalogo.listar_catalogo"))
 
     if request.method == "POST":
-        datos.eliminar_item(coleccion, item_id)
+        datos.eliminar_producto_por_id(item_id)
         session["mensaje_cat"] = f"'{item['nombre']}' eliminado definitivamente."
         return redirect(url_for("catalogo.listar_catalogo"))
 
     return render_template("catalogo_eliminar.html", item=item)
 
 
-@catalogo_bp.route("/catalogo/<coleccion>/<item_id>/toggle", methods=["POST"])
+@catalogo_bp.route("/products/<item_id>/toggle", methods=["POST"])
 @requiere_admin
-def toggle_item(coleccion, item_id):
-    datos.alternar_activo(coleccion, item_id)
+def toggle_item(item_id):
+    datos.alternar_activo_por_id(item_id)
     return redirect(url_for("catalogo.listar_catalogo"))
-
 
 @catalogo_bp.route("/catalogo/sembrar", methods=["POST"])
 @requiere_admin
