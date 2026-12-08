@@ -334,17 +334,3 @@ def listar_movimientos_caja(caja_id=None, tipo=None):
     }
 
 
-def eliminar_movimiento_caja(movimiento_id):
-    if not ObjectId.is_valid(movimiento_id):
-        raise ValueError("Identificador de movimiento inválido.")
-
-    db = _db()
-    mov = db["movimientos_caja"].find_one({"_id": ObjectId(movimiento_id)})
-    if not mov:
-        raise ValueError("Movimiento no encontrado.")
-
-    caja_abierta = obtener_caja_abierta()
-    if not caja_abierta or mov.get("caja_id") != str(caja_abierta["_id"]):
-        raise ValueError("Solo se pueden eliminar movimientos de la caja actualmente abierta.")
-
-    db["movimientos_caja"].delete_one({"_id": ObjectId(movimiento_id)})

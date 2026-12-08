@@ -217,12 +217,3 @@ def registrar_movimiento_ruta():
     return redirect(url_for("ventas.vista_movimientos_caja"))
 
 
-@ventas_bp.route("/caja/movimientos/eliminar/<movimiento_id>", methods=["POST"])
-@requiere_admin
-def eliminar_movimiento_ruta(movimiento_id):
-    try:
-        datos.eliminar_movimiento_caja(movimiento_id)
-        session["mensaje_movimientos"] = "Movimiento eliminado de la caja actual."
-    except ValueError as e:
-        session["error_movimientos"] = str(e)
-    return redirect(url_for("ventas.vista_movimientos_caja"))
