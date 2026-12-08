@@ -270,4 +270,81 @@ def obtener_reporte_rango(fecha_inicio_str, fecha_fin_str):
         "desglose_metodos": desglose_metodos,
         "top_sabores": conteo_sabores.most_common(5),
         "top_formatos": conteo_formatos.most_common(5),
+   }
+
+
+def registrar_movimiento_caja(tipo, monto, motivo, usuario):
+    caja = obtener_caja_abierta()
+    if not caja:
+        raise ValueError("Debes abrir la caja antes de registrar un movimiento.")
+
+    tipo_limpio = (tipo or "").strip().lower()
+    if tipo_limpio not in ("ingreso", "retiro"):
+        raise ValueError("El tipo de movimiento debe ser 'ingreso' o 'retiro'.")
+
+    monto_val = round(float(monto), 2)
+    if monto_val <= 0:
+        raise ValueError("El monto debe ser mayor a 0.")
+
+    motivo_limpio = (motivo or "").strip()
+    if not motivo_limpio:
+        raise ValueError("Debes ingresar un motivo obligatorio.")
+
+    if tipo_limpio == "retiro":
+        estado = calcular_estado_caja(caja)
+        if monto_val > estado["efectivo_esperado"]:
+            raise ValueError(
+                f"Efectivo insuficiente en caja (disponible: Bs {estado['efectivo_esperado']:.2f})."
+            )
+
+    res = _db()["movimientos_caja"].insert_one({
+        "caja_id": str(caja["_id"]),
+        "tipo": tipo_limpio,
+        "monto": monto_val,
+        "motivo": motivo_limpio,
+        "usuario": usuario,
+        "fecha": datetime.now(),
+    })
+    return str(res.inserted_id)
+
+
+def listar_movimientos_caja(caja_id=None, tipo=None):
+    filtro = {}
+    if caja_id:
+        filtro["caja_id"] = str(caja_id)
+    if tipo in ("ingreso", "retiro"):
+        filtro["tipo"] = tipo
+
+    docs = list(_db()["movimientos_caja"].find(filtro).sort("fecha", -1))
+    total_ingresos = 0.0
+    total_retiros = 0.0
+    for d in docs:
+        d["_id"] = str(d["_id"])
+        monto = float(d.get("monto", 0))
+        if d.get("tipo") == "ingreso":
+            total_ingresos += monto
+        elif d.get("tipo") == "retiro":
+            total_retiros += monto
+
+    return {
+        "movimientos": docs,
+        "total_ingresos": round(total_ingresos, 2),
+        "total_retiros": round(total_retiros, 2),
+        "saldo_neto": round(total_ingresos - total_retiros, 2),
     }
+
+
+def eliminar_movimiento_caja(movimiento_id):
+    if not ObjectId.is_valid(movimiento_id):
+        raise ValueError("Identificador de movimiento inválido.")
+
+    db = _db()
+    mov = db["movimientos_caja"].find_one({"_id": ObjectId(movimiento_id)})
+    if not mov:
+        raise ValueError("Movimiento no encontrado.")
+
+    caja_abierta = obtener_caja_abierta()
+    if not caja_abierta or mov.get("caja_id") != str(caja_abierta["_id"]):
+        raise ValueError("Solo se pueden eliminar movimientos de la caja actualmente abierta.")
+
+    db["movimientos_caja"].delete_one({"_id": ObjectId(movimiento_id)})
