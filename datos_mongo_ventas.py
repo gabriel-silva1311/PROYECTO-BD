@@ -247,6 +247,7 @@ def obtener_reporte_rango(fecha_inicio_str, fecha_fin_str):
     desglose_metodos = {"Efectivo": 0.0, "QR": 0.0, "Tarjeta": 0.0}
     conteo_sabores = Counter()
     conteo_formatos = Counter()
+    conteo_toppings = Counter()
 
     for d in docs:
         d["_id"] = str(d["_id"])
@@ -258,6 +259,8 @@ def obtener_reporte_rango(fecha_inicio_str, fecha_fin_str):
                 conteo_formatos[item["formato_nombre"]] += 1
             for sabor in item.get("sabores_nombres", []):
                 conteo_sabores[sabor] += 1
+            for topping in item.get("toppings_nombres", []):
+                conteo_toppings[topping] += 1
 
     cantidad = len(docs)
     promedio = round(total_recaudado / cantidad, 2) if cantidad > 0 else 0.0
@@ -270,7 +273,8 @@ def obtener_reporte_rango(fecha_inicio_str, fecha_fin_str):
         "desglose_metodos": desglose_metodos,
         "top_sabores": conteo_sabores.most_common(5),
         "top_formatos": conteo_formatos.most_common(5),
-   }
+        "top_toppings": conteo_toppings.most_common(5),
+    }
 
 
 def registrar_movimiento_caja(tipo, monto, motivo, usuario):
