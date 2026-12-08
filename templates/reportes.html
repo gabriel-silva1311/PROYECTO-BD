@@ -48,6 +48,45 @@
         </div>
     </div>
 
+    {% set ns = namespace(efectivo=0.0, qr=0.0, tarjeta=0.0) %}
+    {% for p in reporte.pedidos %}
+        {% set metodo = (p.metodo_pago or 'Efectivo')|trim|lower %}
+        {% set monto = (p.total or 0)|float %}
+        {% if metodo == 'efectivo' %}
+            {% set ns.efectivo = ns.efectivo + monto %}
+        {% elif metodo == 'qr' %}
+            {% set ns.qr = ns.qr + monto %}
+        {% elif metodo == 'tarjeta' %}
+            {% set ns.tarjeta = ns.tarjeta + monto %}
+        {% endif %}
+    {% endfor %}
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-dark text-white fw-bold">Desglose de Recaudación por Método de Pago</div>
+        <div class="card-body">
+            <div class="row g-3 text-center">
+                <div class="col-md-4">
+                    <div class="border rounded p-3 bg-light">
+                        <small class="text-muted d-block">Efectivo</small>
+                        <strong class="fs-4 text-success">Bs {{ "%.2f"|format(ns.efectivo) }}</strong>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="border rounded p-3 bg-light">
+                        <small class="text-muted d-block">QR</small>
+                        <strong class="fs-4 text-primary">Bs {{ "%.2f"|format(ns.qr) }}</strong>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="border rounded p-3 bg-light">
+                        <small class="text-muted d-block">Tarjeta</small>
+                        <strong class="fs-4 text-info">Bs {{ "%.2f"|format(ns.tarjeta) }}</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="card shadow-sm mb-4">
         <div class="card-body">
             <h6 class="fw-bold">Total vendido por día</h6>

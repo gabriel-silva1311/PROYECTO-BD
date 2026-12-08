@@ -1,4 +1,3 @@
-from datetime import date, timedelta
 from datetime import date
 from flask import Blueprint, render_template, request, redirect, url_for, session
 import datos_mongo_ventas as datos
@@ -141,26 +140,3 @@ def detalle_caja(caja_id):
         session["error_ventas"] = "No se encontró el cierre de caja solicitado."
         return redirect(url_for("ventas.historial_cajas"))
     return render_template("caja_detalle.html", caja=detalle["caja"], estado=detalle["estado"])
-
-
-@ventas_bp.route("/reportes", methods=["GET"])
-@requiere_admin
-def reporte_ventas():
-    hoy = date.today()
-    hace_7_dias = hoy - timedelta(days=6)
-    fecha_inicio = request.args.get("fecha_inicio", "").strip() or hace_7_dias.isoformat()
-    fecha_fin = request.args.get("fecha_fin", "").strip() or hoy.isoformat()
-
-    try:
-        reporte = datos.obtener_reporte_rango(fecha_inicio, fecha_fin)
-    except ValueError:
-        fecha_inicio = hace_7_dias.isoformat()
-        fecha_fin = hoy.isoformat()
-        reporte = datos.obtener_reporte_rango(fecha_inicio, fecha_fin)
-
-    return render_template(
-        "reportes.html",
-        fecha_inicio=fecha_inicio,
-        fecha_fin=fecha_fin,
-        reporte=reporte,
-    )
