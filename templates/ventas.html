@@ -5,6 +5,7 @@
     <h2>Ventas del Día y Cierre de Caja</h2>
     <div class="d-flex gap-2 align-items-center flex-wrap">
         <a href="{{ url_for('ventas.historial_cajas') }}" class="btn btn-outline-dark">Historial de Cierres</a>
+        <a href="{{ url_for('ventas.vista_movimientos_caja') }}" class="btn btn-outline-primary">Movimientos de Caja</a>
         <form method="GET" class="d-flex gap-2 align-items-center">
             <label class="fw-bold mb-0">Fecha:</label>
             <input type="date" name="fecha" value="{{ fecha }}" class="form-control">
@@ -59,6 +60,36 @@
                 </div>
             </div>
         </div>
+
+        <div class="row g-2 mb-3 align-items-center">
+            <div class="col-md-3">
+                <div class="border border-success-subtle rounded p-2 bg-light">
+                    <small class="text-muted d-block">Ingresos Extra</small>
+                    <strong class="text-success">+ Bs {{ "%.2f"|format(estado_caja.ingresos_extra) }}</strong>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="border border-danger-subtle rounded p-2 bg-light">
+                    <small class="text-muted d-block">Retiros de Caja</small>
+                    <strong class="text-danger">- Bs {{ "%.2f"|format(estado_caja.retiros_extra) }}</strong>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <form action="{{ url_for('ventas.registrar_movimiento_ruta') }}" method="POST" class="d-flex gap-2 align-items-center">
+                    <input type="hidden" name="origen" value="ventas">
+                    <select name="tipo" class="form-select form-select-sm" style="max-width: 110px;" required>
+                        <option value="ingreso">Ingreso</option>
+                        <option value="retiro">Retiro</option>
+                    </select>
+                    <input type="number" step="0.5" min="0.5" name="monto" class="form-control form-control-sm" style="max-width: 100px;" placeholder="Bs" required>
+                    <input type="text" name="motivo" class="form-control form-control-sm" placeholder="Motivo rápido" required>
+                    <button type="submit" class="btn btn-sm btn-primary text-nowrap">Registrar</button>
+                </form>
+            </div>
+        </div>
+
+        <hr class="my-3">
+
         <form action="{{ url_for('ventas.cerrar_caja_ruta') }}" method="POST" class="row g-2 align-items-end">
             <input type="hidden" name="caja_id" value="{{ caja_abierta._id }}">
             <div class="col-md-4">
