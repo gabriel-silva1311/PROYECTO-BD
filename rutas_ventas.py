@@ -142,27 +142,6 @@ def detalle_caja(caja_id):
     return render_template("caja_detalle.html", caja=detalle["caja"], estado=detalle["estado"])
 
 
-@ventas_bp.route("/reportes", methods=["GET"])
-@requiere_admin
-def reporte_ventas():
-    hoy = date.today()
-    hace_7_dias = hoy - timedelta(days=6)
-    fecha_inicio = request.args.get("fecha_inicio", "").strip() or hace_7_dias.isoformat()
-    fecha_fin = request.args.get("fecha_fin", "").strip() or hoy.isoformat()
-
-    try:
-        reporte = datos.obtener_reporte_rango(fecha_inicio, fecha_fin)
-    except ValueError:
-        fecha_inicio = hace_7_dias.isoformat()
-        fecha_fin = hoy.isoformat()
-        reporte = datos.obtener_reporte_rango(fecha_inicio, fecha_fin)
-
-    return render_template(
-        "reportes.html",
-        fecha_inicio=fecha_inicio,
-        fecha_fin=fecha_fin,
-        reporte=reporte,
-    )
 @ventas_bp.route("/caja/movimientos", methods=["GET"])
 @requiere_admin
 def vista_movimientos_caja():
