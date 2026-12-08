@@ -30,6 +30,9 @@
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('pedido.vista_pedido') }}">Armar Pedido</a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('pendientes.vista_pendientes') }}">Pendientes</a>
+                    </li>
                     {% endif %}
                     {% if session.get('rol') == 'admin' %}
                     <li class="nav-item">
@@ -44,11 +47,15 @@
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('reportes.vista_reportes') }}">Reportes</a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('usuarios.vista_usuarios') }}">Usuarios</a>
+                    </li>
                     {% endif %}
                 </ul>
                 <div class="d-flex align-items-center gap-2">
                     {% if session.get('usuario') %}
                         <span class="text-light small">{{ session.get('nombre_usuario') }} ({{ session.get('rol') }})</span>
+                        <a href="{{ url_for('usuarios.mi_password') }}" class="btn btn-outline-light btn-sm">Mi contraseña</a>
                         <a href="{{ url_for('auth.logout') }}" class="btn btn-outline-light btn-sm">Salir</a>
                     {% else %}
                         <a href="{{ url_for('auth.login') }}" class="btn btn-primary btn-sm">Iniciar Sesión</a>

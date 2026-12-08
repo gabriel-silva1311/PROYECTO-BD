@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Gestión de Usuarios{% endblock %}
+{% block content %}
+<h2 class="mb-4">Gestión de usuarios</h2>
+
+{% if mensaje %}<div class="alert alert-success">{{ mensaje }}</div>{% endif %}
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+<div class="card shadow-sm mb-4">
+    <div class="card-header bg-dark text-white"><strong>Crear usuario</strong></div>
+    <div class="card-body">
+        <form action="{{ url_for('usuarios.crear') }}" method="POST" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label fw-bold">Nombre</label>
+                <input type="text" name="nombre" class="form-control" required>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label fw-bold">Usuario</label>
+                <input type="text" name="username" class="form-control" required>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label fw-bold">Contraseña (mín. 8)</label>
+                <input type="password" name="password" minlength="8" class="form-control" required>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label fw-bold">Rol</label>
+                <select name="rol" class="form-select">
+                    <option value="vendedor">Vendedor</option>
+                    <option value="admin">Administrador</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-success w-100">Crear</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="table-responsive bg-white shadow-sm rounded">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-dark">
+            <tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Estado</th><th style="min-width: 380px;">Acciones</th></tr>
+        </thead>
+        <tbody>
+            {% for u in usuarios %}
+            <tr>
+                <td>{{ u.nombre or u.username }}</td>
+                <td>{{ u.username }}{% if u.username == yo %} <span class="badge bg-info text-dark">tú</span>{% endif %}</td>
+                <td>{{ 'Administrador' if u.rol == 'admin' else 'Vendedor' }}</td>
+                <td>
+                    {% if u.activo %}<span class="badge bg-success">Activo</span>
+                    {% else %}<span class="badge bg-secondary">Desactivado</span>{% endif %}
+                </td>
+                <td>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <form action="{{ url_for('usuarios.password_de_otro', usuario_id=u._id) }}" method="POST" class="d-flex gap-1">
+                            <input type="password" name="password" minlength="8" class="form-control form-control-sm" placeholder="Nueva contraseña" required>
+                            <button type="submit" class="btn btn-outline-primary btn-sm">Cambiar</button>
+                        </form>
+                        {% if u.activo %}
+                        <form action="{{ url_for('usuarios.desactivar', usuario_id=u._id) }}" method="POST"
+                              onsubmit="return confirm('¿Desactivar a {{ u.username }}?')">
+                            <button type="submit" class="btn btn-outline-danger btn-sm">Desactivar</button>
+                        </form>
+                        {% else %}
+                        <form action="{{ url_for('usuarios.reactivar', usuario_id=u._id) }}" method="POST">
+                            <button type="submit" class="btn btn-outline-success btn-sm">Reactivar</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
