@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% block title %}Reseñas de Clientes{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0">Muro de Reseñas y Opiniones</h2>
+        <small class="text-muted">Comparte tu experiencia y conversa con nuestro equipo</small>
+    </div>
+    <div class="card shadow-sm px-3 py-2 bg-white">
+        <div class="d-flex align-items-center gap-3">
+            <div>
+                <small class="text-muted d-block">Calificación General</small>
+                <span class="fs-4 fw-bold text-warning">{{ "%.1f"|format(promedio) }} / 5.0 ★</span>
+            </div>
+            <div class="border-start ps-3">
+                <small class="text-muted d-block">Total Opiniones</small>
+                <span class="fs-5 fw-bold">{{ total_general }}</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if mensaje %}<div class="alert alert-success">{{ mensaje }}</div>{% endif %}
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="card shadow-sm">
+            <div class="card-header bg-dark text-white fw-bold">Escribir una Reseña</div>
+            <div class="card-body">
+                <form action="{{ url_for('resenas.crear_resena_ruta') }}" method="POST">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Tu Nombre *</label>
+                        <input type="text" name="autor" class="form-control"
+                               value="{{ session.get('nombre_usuario', '') }}"
+                               placeholder="Ej. María Gómez" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Puntuación *</label>
+                        <select name="calificacion" class="form-select" required>
+                            <option value="5" selected>★★★★★ (5 - Excelente)</option>
+                            <option value="4">★★★★☆ (4 - Muy bueno)</option>
+                            <option value="3">★★★☆☆ (3 - Bueno)</option>
+                            <option value="2">★★☆☆☆ (2 - Regular)</option>
+                            <option value="1">★☆☆☆☆ (1 - Malo)</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Sabor Favorito (Opcional)</label>
+                        <select name="sabor_favorito" class="form-select">
+                            <option value="">-- Ninguno en particular --</option>
+                            {% for s in sabores %}
+                            <option value="{{ s }}">{{ s }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold d-block">Etiquetas Rápidas</label>
+                        <div class="d-flex flex-wrap gap-2">
+                            {% for tag in etiquetas_disponibles %}
+                            <div class="form-check form-check-inline m-0">
+                                <input class="form-check-input" type="checkbox" name="etiquetas" value="{{ tag }}" id="tag_{{ loop.index }}">
+                                <label class="form-check-label small" for="tag_{{ loop.index }}">{{ tag }}</label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Comentario *</label>
+                        <textarea name="comentario" rows="3" class="form-control" placeholder="Cuéntanos qué te pareció el helado o la atención..." required></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 fw-bold">Publicar Reseña</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <span class="fw-bold">Filtrar por estrellas:</span>
+            <div class="btn-group btn-group-sm">
+                <a href="{{ url_for('resenas.vista_resenas') }}" class="btn {{ 'btn-dark' if not filtro_estrellas else 'btn-outline-dark' }}">Todas</a>
+                {% for n in [5, 4, 3, 2, 1] %}
+                <a href="{{ url_for('resenas.vista_resenas', estrellas=n) }}"
+                   class="btn {{ 'btn-warning fw-bold' if filtro_estrellas == n else 'btn-outline-secondary' }}">
+                    {{ n }} ★
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+
+        {% for r in resenas %}
+        <div class="card shadow-sm mb-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div>
+                        <h5 class="mb-0 fw-bold">{{ r.autor }}</h5>
+                        <div class="text-warning fs-5">
+                            {{ '★' * r.calificacion }}{{ '☆' * (5 - r.calificacion) }}
+                        </div>
+                    </div>
+                    <div class="text-end">
+                        <small class="text-muted d-block">
+                            {{ r.fecha.strftime('%d/%m/%Y %H:%M') if r.fecha else '' }}
+                        </small>
+                        {% if session.get('rol') == 'admin' %}
+                        <form action="{{ url_for('resenas.eliminar_resena_ruta', resena_id=r._id) }}" method="POST" class="mt-1" onsubmit="return confirm('¿Eliminar esta reseña y sus respuestas?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Eliminar Reseña</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if r.sabor_favorito or r.etiquetas %}
+                <div class="my-2 d-flex flex-wrap gap-1">
+                    {% if r.sabor_favorito %}
+                    <span class="badge bg-info text-dark">Sabor: {{ r.sabor_favorito }}</span>
+                    {% endif %}
+                    {% for tag in r.etiquetas %}
+                    <span class="badge bg-secondary">{{ tag }}</span>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <p class="mt-2 mb-3">{{ r.comentario }}</p>
+
+                <div class="bg-light rounded p-3 border-start border-3 border-primary">
+                    <small class="fw-bold text-muted d-block mb-2">
+                        Respuestas ({{ r.respuestas|length }})
+                    </small>
+
+                    {% for resp in r.respuestas %}
+                    <div class="border-bottom pb-2 mb-2 d-flex justify-content-between align-items-start gap-2">
+                        <div>
+                            <strong class="small">{{ resp.autor }}</strong>
+                            {% if resp.es_admin %}
+                            <span class="badge bg-dark">Equipo Heladería</span>
+                            {% endif %}
+                            <small class="text-muted ms-1">
+                                {{ resp.fecha.strftime('%d/%m/%Y %H:%M') if resp.fecha else '' }}
+                            </small>
+                            <div class="small mt-1">{{ resp.mensaje }}</div>
+                        </div>
+                        {% if session.get('rol') == 'admin' %}
+                        <form action="{{ url_for('resenas.eliminar_respuesta_ruta', resena_id=r._id, respuesta_id=resp._id) }}" method="POST">
+                            <button type="submit" class="btn btn-sm btn-link text-danger p-0 text-decoration-none">Quitar</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                    {% else %}
+                    <p class="small text-muted mb-2">Aún no hay respuestas. Sé el primero en comentar.</p>
+                    {% endfor %}
+
+                    <form action="{{ url_for('resenas.responder_resena_ruta', resena_id=r._id) }}" method="POST" class="row g-2 mt-1">
+                        <div class="col-md-4">
+                            <input type="text" name="autor" class="form-control form-control-sm"
+                                   value="{{ session.get('nombre_usuario', '') }}"
+                                   placeholder="Tu nombre" required>
+                        </div>
+                        <div class="col-md-6">
+                            <input type="text" name="mensaje" class="form-control form-control-sm"
+                                   placeholder="Escribe una respuesta..." required>
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-sm btn-outline-primary w-100">Responder</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="alert alert-info">No hay reseñas registradas para este filtro.</div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
