@@ -1,15 +1,45 @@
 {% extends "base.html" %}
 {% block title %}Confirmar Eliminación{% endblock %}
 {% block content %}
-<div class="row justify-content-center mt-5">
-    <div class="col-md-5">
+<div class="row justify-content-center mt-4">
+    <div class="col-md-6">
         <div class="card border-danger shadow-sm">
-            <div class="card-body text-center p-4">
-                <h4 class="text-danger mb-3">¿Eliminar definitivamente?</h4>
-                <p>Estás a punto de eliminar <strong>{{ item.nombre }}</strong> ({{ item.coleccion }}). Esta acción no se puede deshacer.</p>
-                <form method="POST" class="d-flex justify-content-center gap-2 mt-4">
+            <div class="card-header bg-danger text-white">
+                <h5 class="mb-0">Confirmar Eliminación de Producto</h5>
+            </div>
+            <div class="card-body p-4">
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    <img src="{{ item.imagen }}" width="90" height="90" style="object-fit:cover;" class="rounded border" alt="{{ item.nombre }}">
+                    <div>
+                        <span class="badge bg-secondary mb-1">{{ item.coleccion }} — {{ item.categoria }}</span>
+                        <h4 class="mb-1">{{ item.nombre }}</h4>
+                        <p class="text-muted small mb-0">{{ item.descripcion or 'Sin descripción.' }}</p>
+                    </div>
+                </div>
+                <ul class="list-group list-group-flush mb-4">
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Precio:</span>
+                        <strong>Bs {{ "%.2f"|format(item.precio) }}</strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Stock actual:</span>
+                        <strong>{{ item.stock }}</strong>
+                    </li>
+                    {% if item.coleccion == 'formatos' %}
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Máx. sabores:</span>
+                        <strong>{{ item.max_sabores }}</strong>
+                    </li>
+                    {% endif %}
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Estado:</span>
+                        <strong>{{ 'Activo' if item.activo else 'Inactivo' }}</strong>
+                    </li>
+                </ul>
+                <p class="text-danger text-center fw-semibold">Esta acción eliminará el registro permanentemente.</p>
+                <form method="POST" class="d-flex justify-content-center gap-2 mt-3">
                     <a href="{{ url_for('catalogo.listar_catalogo') }}" class="btn btn-secondary">Cancelar</a>
-                    <button type="submit" class="btn btn-danger">Sí, Eliminar</button>
+                    <button type="submit" class="btn btn-danger">Sí, Eliminar Definitivamente</button>
                 </form>
             </div>
         </div>

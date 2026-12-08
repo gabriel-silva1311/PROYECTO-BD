@@ -3,30 +3,105 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
     <h2>Ventas del Día y Cierre de Caja</h2>
-    <form method="GET" class="d-flex gap-2 align-items-center">
-        <label class="fw-bold mb-0">Fecha:</label>
-        <input type="date" name="fecha" value="{{ fecha }}" class="form-control">
-        <button type="submit" class="btn btn-primary">Consultar</button>
-    </form>
+    <div class="d-flex gap-2 align-items-center flex-wrap">
+        <a href="{{ url_for('ventas.historial_cajas') }}" class="btn btn-outline-dark">Historial de Cierres</a>
+        <form method="GET" class="d-flex gap-2 align-items-center">
+            <label class="fw-bold mb-0">Fecha:</label>
+            <input type="date" name="fecha" value="{{ fecha }}" class="form-control">
+            <button type="submit" class="btn btn-primary">Consultar</button>
+        </form>
+    </div>
 </div>
 
 {% if mensaje %}<div class="alert alert-success">{{ mensaje }}</div>{% endif %}
 {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
 
+<div class="card shadow-sm mb-4">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+        <strong>Arqueo de Caja</strong>
+        {% if caja_abierta %}
+            <span class="badge bg-success">Abierta desde {{ caja_abierta.fecha_apertura.strftime('%d/%m/%Y %H:%M') }}</span>
+        {% else %}
+            <span class="badge bg-secondary">Caja Cerrada</span>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        {% if caja_abierta and estado_caja %}
+        <div class="row g-3 mb-3">
+            <div class="col-md-2">
+                <div class="border rounded p-2 bg-light">
+                    <small class="text-muted d-block">Monto Inicial</small>
+                    <strong>Bs {{ "%.2f"|format(caja_abierta.monto_inicial) }}</strong>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <div class="border rounded p-2 bg-light">
+                    <small class="text-muted d-block">Ventas Efectivo</small>
+                    <strong class="text-success">Bs {{ "%.2f"|format(estado_caja.desglose_metodos.Efectivo) }}</strong>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <div class="border rounded p-2 bg-light">
+                    <small class="text-muted d-block">Ventas QR</small>
+                    <strong class="text-primary">Bs {{ "%.2f"|format(estado_caja.desglose_metodos.QR) }}</strong>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <div class="border rounded p-2 bg-light">
+                    <small class="text-muted d-block">Ventas Tarjeta</small>
+                    <strong class="text-info">Bs {{ "%.2f"|format(estado_caja.desglose_metodos.Tarjeta) }}</strong>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="border border-success rounded p-2 bg-success-subtle">
+                    <small class="text-muted d-block">Efectivo Esperado en Caja</small>
+                    <strong class="fs-5 text-success">Bs {{ "%.2f"|format(estado_caja.efectivo_esperado) }}</strong>
+                </div>
+            </div>
+        </div>
+        <form action="{{ url_for('ventas.cerrar_caja_ruta') }}" method="POST" class="row g-2 align-items-end">
+            <input type="hidden" name="caja_id" value="{{ caja_abierta._id }}">
+            <div class="col-md-4">
+                <label class="form-label fw-bold">Efectivo Contado al Cierre (Bs)</label>
+                <input type="number" step="0.5" min="0" name="efectivo_contado" class="form-control" required>
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-warning w-100 fw-bold">Cerrar Caja y Calcular Diferencia</button>
+            </div>
+        </form>
+        {% else %}
+        <form action="{{ url_for('ventas.abrir_caja_ruta') }}" method="POST" class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label fw-bold">Monto Inicial en Caja (Bs)</label>
+                <input type="number" step="0.5" min="0" name="monto_inicial" value="0" class="form-control" required>
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-success w-100">Abrir Caja</button>
+            </div>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
 <div class="row g-3 mb-4">
     <div class="col-md-3">
         <div class="card text-bg-success shadow-sm h-100">
             <div class="card-body">
-                <h6>Total Recaudado</h6>
-                <h2 class="fw-bold mb-0">Bs {{ "%.2f"|format(resumen.total_recaudado) }}</h2>
+                <h6>Total Recaudado ({{ fecha }})</h6>
+                <h2 class="fw-bold mb-1">Bs {{ "%.2f"|format(resumen.total_recaudado) }}</h2>
+                <small>{{ resumen.cantidad_pagados }} pedido(s) pagado(s)</small>
             </div>
         </div>
     </div>
     <div class="col-md-3">
-        <div class="card text-bg-primary shadow-sm h-100">
+        <div class="card shadow-sm h-100">
             <div class="card-body">
-                <h6>Pedidos Pagados</h6>
-                <h2 class="fw-bold mb-0">{{ resumen.cantidad_pagados }}</h2>
+                <h6 class="fw-bold">Desglose por Método</h6>
+                <ul class="list-unstyled mb-0 small">
+                    <li class="d-flex justify-content-between"><span>Efectivo:</span><strong>Bs {{ "%.2f"|format(resumen.desglose_metodos.Efectivo) }}</strong></li>
+                    <li class="d-flex justify-content-between"><span>QR:</span><strong>Bs {{ "%.2f"|format(resumen.desglose_metodos.QR) }}</strong></li>
+                    <li class="d-flex justify-content-between"><span>Tarjeta:</span><strong>Bs {{ "%.2f"|format(resumen.desglose_metodos.Tarjeta) }}</strong></li>
+                </ul>
             </div>
         </div>
     </div>
@@ -34,7 +109,7 @@
         <div class="card shadow-sm h-100">
             <div class="card-body">
                 <h6 class="fw-bold">Top 3 Sabores</h6>
-                <ol class="mb-0 ps-3">
+                <ol class="mb-0 ps-3 small">
                     {% for nombre, cant in resumen.top_sabores %}
                     <li>{{ nombre }} ({{ cant }})</li>
                     {% else %}<li class="text-muted">Sin datos</li>{% endfor %}
@@ -46,7 +121,7 @@
         <div class="card shadow-sm h-100">
             <div class="card-body">
                 <h6 class="fw-bold">Top 3 Formatos</h6>
-                <ol class="mb-0 ps-3">
+                <ol class="mb-0 ps-3 small">
                     {% for nombre, cant in resumen.top_formatos %}
                     <li>{{ nombre }} ({{ cant }})</li>
                     {% else %}<li class="text-muted">Sin datos</li>{% endfor %}
