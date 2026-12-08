@@ -25,12 +25,22 @@ def obtener_sabores_activos():
 
 def listar_resenas(filtro_estrellas=None):
     col = _db()["resenas"]
-    todas = list(col.find({}, {"calificacion": 1}))
-    total_general = len(todas)
-    if total_general > 0:
-        suma = sum(int(r.get("calificacion", 0)) for r in todas)
-        promedio = round(suma / total_general, 1)
+
+    pipeline_resumen = [
+        {
+            "$group": {
+                "_id": None,
+                "total_general": {"$sum": 1},
+                "promedio": {"$avg": "$calificacion"},
+            }
+        }
+    ]
+    resumen = list(col.aggregate(pipeline_resumen))
+    if resumen:
+        total_general = int(resumen[0].get("total_general", 0))
+        promedio = round(float(resumen[0].get("promedio") or 0.0), 1)
     else:
+        total_general = 0
         promedio = 0.0
 
     filtro = {}
@@ -42,6 +52,8 @@ def listar_resenas(filtro_estrellas=None):
         d["_id"] = str(d["_id"])
         d.setdefault("etiquetas", [])
         d.setdefault("respuestas", [])
+        for r in d["respuestas"]:
+            r.setdefault("rol", "admin" if r.get("es_admin") else "cliente")
 
     return {
         "resenas": docs,
@@ -55,8 +67,12 @@ def crear_resena(autor, calificacion, comentario, sabor_favorito="", etiquetas=N
     comentario_limpio = (comentario or "").strip()
     if not autor_limpio:
         raise ValueError("Debes ingresar tu nombre.")
+    if len(autor_limpio) > 80:
+        raise ValueError("El nombre del autor no puede superar los 80 caracteres.")
     if not comentario_limpio:
         raise ValueError("El comentario no puede estar vacío.")
+    if len(comentario_limpio) > 500:
+        raise ValueError("El comentario no puede superar los 500 caracteres.")
 
     try:
         estrellas = int(calificacion)
@@ -81,7 +97,7 @@ def crear_resena(autor, calificacion, comentario, sabor_favorito="", etiquetas=N
     return str(res.inserted_id)
 
 
-def agregar_respuesta(resena_id, autor, mensaje, es_admin=False):
+def agregar_respuesta(resena_id, autor, mensaje, es_admin=False, rol=None):
     if not ObjectId.is_valid(resena_id):
         raise ValueError("Reseña no válida.")
 
@@ -89,14 +105,21 @@ def agregar_respuesta(resena_id, autor, mensaje, es_admin=False):
     mensaje_limpio = (mensaje or "").strip()
     if not autor_limpio:
         raise ValueError("Debes ingresar un nombre para responder.")
+    if len(autor_limpio) > 80:
+        raise ValueError("El nombre no puede superar los 80 caracteres.")
     if not mensaje_limpio:
         raise ValueError("La respuesta no puede estar vacía.")
+    if len(mensaje_limpio) > 400:
+        raise ValueError("La respuesta no puede superar los 400 caracteres.")
+
+    rol_final = (rol or "").strip().lower() or ("admin" if es_admin else "cliente")
 
     respuesta = {
         "_id": str(ObjectId()),
         "autor": autor_limpio,
         "mensaje": mensaje_limpio,
-        "es_admin": bool(es_admin),
+        "rol": rol_final,
+        "es_admin": bool(es_admin or rol_final == "admin"),
         "fecha": datetime.now(),
     }
     resultado = _db()["resenas"].update_one(
@@ -110,13 +133,19 @@ def agregar_respuesta(resena_id, autor, mensaje, es_admin=False):
 def eliminar_resena(resena_id):
     if not ObjectId.is_valid(resena_id):
         raise ValueError("Identificador de reseña inválido.")
-    _db()["resenas"].delete_one({"_id": ObjectId(resena_id)})
+    resultado = _db()["resenas"].delete_one({"_id": ObjectId(resena_id)})
+    if resultado.deleted_count == 0:
+        raise ValueError("No se encontró la reseña a eliminar.")
 
 
 def eliminar_respuesta(resena_id, respuesta_id):
     if not ObjectId.is_valid(resena_id):
         raise ValueError("Identificador de reseña inválido.")
-    _db()["resenas"].update_one(
+    if not (respuesta_id or "").strip():
+        raise ValueError("Identificador de respuesta inválido.")
+    resultado = _db()["resenas"].update_one(
         {"_id": ObjectId(resena_id)},
         {"$pull": {"respuestas": {"_id": respuesta_id}}},
     )
+    if resultado.modified_count == 0:
+        raise ValueError("No se encontró la respuesta especificada en el hilo.")

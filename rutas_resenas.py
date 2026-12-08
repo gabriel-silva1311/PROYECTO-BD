@@ -5,6 +5,10 @@ from rutas_auth import requiere_admin
 resenas_bp = Blueprint("resenas", __name__)
 
 
+def _usuario_en_sesion():
+    return (session.get("nombre_usuario") or session.get("usuario") or "").strip()
+
+
 @resenas_bp.route("/resenas", methods=["GET"])
 def vista_resenas():
     estrellas_str = request.args.get("estrellas", "").strip()
@@ -33,10 +37,7 @@ def vista_resenas():
 
 @resenas_bp.route("/resenas/crear", methods=["POST"])
 def crear_resena_ruta():
-    autor = request.form.get("autor", "").strip()
-    if not autor and session.get("nombre_usuario"):
-        autor = session.get("nombre_usuario")
-
+    autor = request.form.get("autor", "").strip() or _usuario_en_sesion()
     calificacion = request.form.get("calificacion", "5")
     sabor_favorito = request.form.get("sabor_favorito", "").strip()
     etiquetas = request.form.getlist("etiquetas")
@@ -53,15 +54,13 @@ def crear_resena_ruta():
 
 @resenas_bp.route("/resenas/<resena_id>/responder", methods=["POST"])
 def responder_resena_ruta(resena_id):
-    es_admin = session.get("rol") == "admin"
-    autor = request.form.get("autor", "").strip()
-    if not autor and session.get("nombre_usuario"):
-        autor = session.get("nombre_usuario")
-
+    rol = (session.get("rol") or "cliente").strip().lower()
+    es_admin = rol == "admin"
+    autor = request.form.get("autor", "").strip() or _usuario_en_sesion()
     mensaje = request.form.get("mensaje", "").strip()
 
     try:
-        datos.agregar_respuesta(resena_id, autor, mensaje, es_admin=es_admin)
+        datos.agregar_respuesta(resena_id, autor, mensaje, es_admin=es_admin, rol=rol)
         session["mensaje_resenas"] = "Respuesta agregada al hilo."
     except ValueError as e:
         session["error_resenas"] = str(e)
