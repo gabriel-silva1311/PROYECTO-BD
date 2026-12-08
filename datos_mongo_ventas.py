@@ -38,6 +38,16 @@ def registrar_pago(pedido_id, metodo_pago, monto_recibido, cambio):
     )
 
 
+def _acumular_metodo(desglose, metodo_pago, monto):
+    clave = (metodo_pago or "Efectivo").strip().lower()
+    if clave == "efectivo":
+        desglose["Efectivo"] = round(desglose["Efectivo"] + monto, 2)
+    elif clave == "qr":
+        desglose["QR"] = round(desglose["QR"] + monto, 2)
+    elif clave == "tarjeta":
+        desglose["Tarjeta"] = round(desglose["Tarjeta"] + monto, 2)
+
+
 def obtener_resumen_ventas(fecha_str):
     fecha_base = datetime.strptime(fecha_str, "%Y-%m-%d")
     inicio = fecha_base.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -51,6 +61,7 @@ def obtener_resumen_ventas(fecha_str):
 
     total_recaudado = 0.0
     cantidad_pagados = 0
+    desglose_metodos = {"Efectivo": 0.0, "QR": 0.0, "Tarjeta": 0.0}
     conteo_sabores = Counter()
     conteo_formatos = Counter()
 
@@ -58,7 +69,9 @@ def obtener_resumen_ventas(fecha_str):
         d["_id"] = str(d["_id"])
         if d.get("estado") == "pagado":
             cantidad_pagados += 1
-            total_recaudado += float(d.get("total", 0))
+            monto = float(d.get("total", 0))
+            total_recaudado += monto
+            _acumular_metodo(desglose_metodos, d.get("metodo_pago"), monto)
             for item in d.get("items", []):
                 if item.get("formato_nombre"):
                     conteo_formatos[item["formato_nombre"]] += 1
@@ -69,6 +82,7 @@ def obtener_resumen_ventas(fecha_str):
         "pedidos": docs,
         "total_recaudado": round(total_recaudado, 2),
         "cantidad_pagados": cantidad_pagados,
+        "desglose_metodos": desglose_metodos,
         "top_sabores": conteo_sabores.most_common(3),
         "top_formatos": conteo_formatos.most_common(3),
     }
@@ -85,3 +99,175 @@ def anular_pedido(pedido_id, motivo):
             }
         },
     )
+
+
+def obtener_caja_abierta():
+    doc = _db()["cajas"].find_one({"estado": "abierta"}, sort=[("fecha_apertura", -1)])
+    if doc:
+        doc["_id"] = str(doc["_id"])
+    return doc
+
+
+def abrir_caja(monto_inicial, usuario):
+    if obtener_caja_abierta():
+        raise ValueError("Ya existe una caja abierta.")
+    monto = round(float(monto_inicial), 2)
+    if monto < 0:
+        raise ValueError("El monto inicial no puede ser negativo.")
+    res = _db()["cajas"].insert_one({
+        "fecha_apertura": datetime.now(),
+        "fecha_cierre": None,
+        "monto_inicial": monto,
+        "efectivo_esperado": monto,
+        "efectivo_contado": None,
+        "diferencia": None,
+        "desglose_metodos": {"Efectivo": 0.0, "QR": 0.0, "Tarjeta": 0.0},
+        "estado": "abierta",
+        "usuario_apertura": usuario,
+        "usuario_cierre": None,
+    })
+    return str(res.inserted_id)
+
+
+def calcular_estado_caja(caja):
+    db = _db()
+    inicio = caja["fecha_apertura"]
+    fin = caja.get("fecha_cierre") or datetime.now()
+
+    filtro_pedidos = {
+        "estado": "pagado",
+        "$or": [
+            {"fecha_pago": {"$gte": inicio, "$lte": fin}},
+            {"fecha_pago": {"$exists": False}, "fecha_hora": {"$gte": inicio, "$lte": fin}},
+        ],
+    }
+    pedidos = list(db["pedidos"].find(filtro_pedidos).sort("fecha_hora", -1))
+
+    desglose = {"Efectivo": 0.0, "QR": 0.0, "Tarjeta": 0.0}
+    for p in pedidos:
+        p["_id"] = str(p["_id"])
+        _acumular_metodo(desglose, p.get("metodo_pago"), float(p.get("total", 0)))
+
+    movimientos = list(
+        db["movimientos_caja"].find({
+            "$or": [
+                {"caja_id": str(caja["_id"])},
+                {"fecha": {"$gte": inicio, "$lte": fin}},
+            ]
+        }).sort("fecha", -1)
+    )
+    ingresos_extra = 0.0
+    retiros_extra = 0.0
+    for m in movimientos:
+        m["_id"] = str(m["_id"])
+        monto_m = float(m.get("monto", 0))
+        if m.get("tipo") == "ingreso":
+            ingresos_extra += monto_m
+        elif m.get("tipo") == "retiro":
+            retiros_extra += monto_m
+
+    monto_inicial = float(caja.get("monto_inicial", 0))
+    efectivo_esperado = round(monto_inicial + desglose["Efectivo"] + ingresos_extra - retiros_extra, 2)
+
+    return {
+        "desglose_metodos": desglose,
+        "total_ventas": round(sum(desglose.values()), 2),
+        "ingresos_extra": round(ingresos_extra, 2),
+        "retiros_extra": round(retiros_extra, 2),
+        "efectivo_esperado": efectivo_esperado,
+        "pedidos": pedidos,
+        "movimientos": movimientos,
+    }
+
+
+def cerrar_caja(caja_id, efectivo_contado, usuario):
+    db = _db()
+    caja = db["cajas"].find_one({"_id": ObjectId(caja_id), "estado": "abierta"})
+    if not caja:
+        raise ValueError("No se encontró una caja abierta válida.")
+
+    contado = round(float(efectivo_contado), 2)
+    if contado < 0:
+        raise ValueError("El efectivo contado no puede ser negativo.")
+
+    caja["_id"] = str(caja["_id"])
+    ahora = datetime.now()
+    caja["fecha_cierre"] = ahora
+    estado = calcular_estado_caja(caja)
+    esperado = estado["efectivo_esperado"]
+    diferencia = round(contado - esperado, 2)
+
+    db["cajas"].update_one(
+        {"_id": ObjectId(caja_id)},
+        {
+            "$set": {
+                "fecha_cierre": ahora,
+                "efectivo_esperado": esperado,
+                "efectivo_contado": contado,
+                "diferencia": diferencia,
+                "desglose_metodos": estado["desglose_metodos"],
+                "estado": "cerrada",
+                "usuario_cierre": usuario,
+            }
+        },
+    )
+    return diferencia
+
+
+def listar_cajas_cerradas():
+    docs = list(_db()["cajas"].find({"estado": "cerrada"}).sort("fecha_cierre", -1))
+    for d in docs:
+        d["_id"] = str(d["_id"])
+        d.setdefault("desglose_metodos", {"Efectivo": 0.0, "QR": 0.0, "Tarjeta": 0.0})
+    return docs
+
+
+def obtener_detalle_caja(caja_id):
+    if not ObjectId.is_valid(caja_id):
+        return None
+    doc = _db()["cajas"].find_one({"_id": ObjectId(caja_id)})
+    if not doc:
+        return None
+    doc["_id"] = str(doc["_id"])
+    estado = calcular_estado_caja(doc)
+    return {"caja": doc, "estado": estado}
+
+
+def obtener_reporte_rango(fecha_inicio_str, fecha_fin_str):
+    f_ini = datetime.strptime(fecha_inicio_str, "%Y-%m-%d").replace(hour=0, minute=0, second=0, microsecond=0)
+    f_fin = datetime.strptime(fecha_fin_str, "%Y-%m-%d").replace(hour=23, minute=59, second=59, microsecond=999999)
+
+    docs = list(
+        _db()["pedidos"]
+        .find({"fecha_hora": {"$gte": f_ini, "$lte": f_fin}, "estado": "pagado"})
+        .sort("fecha_hora", -1)
+    )
+
+    total_recaudado = 0.0
+    desglose_metodos = {"Efectivo": 0.0, "QR": 0.0, "Tarjeta": 0.0}
+    conteo_sabores = Counter()
+    conteo_formatos = Counter()
+
+    for d in docs:
+        d["_id"] = str(d["_id"])
+        monto = float(d.get("total", 0))
+        total_recaudado += monto
+        _acumular_metodo(desglose_metodos, d.get("metodo_pago"), monto)
+        for item in d.get("items", []):
+            if item.get("formato_nombre"):
+                conteo_formatos[item["formato_nombre"]] += 1
+            for sabor in item.get("sabores_nombres", []):
+                conteo_sabores[sabor] += 1
+
+    cantidad = len(docs)
+    promedio = round(total_recaudado / cantidad, 2) if cantidad > 0 else 0.0
+
+    return {
+        "pedidos": docs,
+        "total_recaudado": round(total_recaudado, 2),
+        "cantidad_pagados": cantidad,
+        "promedio_pedido": promedio,
+        "desglose_metodos": desglose_metodos,
+        "top_sabores": conteo_sabores.most_common(5),
+        "top_formatos": conteo_formatos.most_common(5),
+    }

@@ -99,6 +99,45 @@ def alternar_activo(coleccion, item_id):
         nuevo_estado = not bool(doc.get("activo", True))
         col.update_one({"_id": ObjectId(item_id)}, {"$set": {"activo": nuevo_estado}})
 
+def obtener_producto_por_id(item_id):
+    if not ObjectId.is_valid(item_id):
+        return None
+    for col in COLECCIONES_VALIDAS:
+        doc = _db()[col].find_one({"_id": ObjectId(item_id)})
+        if doc:
+            doc["_id"] = str(doc["_id"])
+            doc["coleccion"] = col
+            doc.setdefault("precio", 0.0)
+            doc.setdefault("stock", 0)
+            doc.setdefault("descripcion", "")
+            doc.setdefault("categoria", col.capitalize())
+            doc.setdefault("imagen", IMAGEN_DEFECTO)
+            doc.setdefault("activo", True)
+            return doc
+    return None
+
+
+def actualizar_producto_por_id(item_id, datos):
+    prod = obtener_producto_por_id(item_id)
+    if not prod:
+        raise ValueError("Producto no encontrado.")
+    _db()[prod["coleccion"]].update_one({"_id": ObjectId(item_id)}, {"$set": datos})
+
+
+def eliminar_producto_por_id(item_id):
+    prod = obtener_producto_por_id(item_id)
+    if not prod:
+        raise ValueError("Producto no encontrado.")
+    _db()[prod["coleccion"]].delete_one({"_id": ObjectId(item_id)})
+
+
+def alternar_activo_por_id(item_id):
+    prod = obtener_producto_por_id(item_id)
+    if prod:
+        nuevo_estado = not bool(prod.get("activo", True))
+        _db()[prod["coleccion"]].update_one(
+            {"_id": ObjectId(item_id)}, {"$set": {"activo": nuevo_estado}}
+        )
 
 def sembrar_datos_iniciales():
     db = _db()
