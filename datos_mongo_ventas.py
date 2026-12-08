@@ -270,6 +270,7 @@ def obtener_reporte_rango(fecha_inicio_str, fecha_fin_str):
         "total_recaudado": round(total_recaudado, 2),
         "cantidad_pagados": cantidad,
         "promedio_pedido": promedio,
+        "ticket_promedio": promedio,
         "desglose_metodos": desglose_metodos,
         "top_sabores": conteo_sabores.most_common(5),
         "top_formatos": conteo_formatos.most_common(5),
