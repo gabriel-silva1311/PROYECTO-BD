@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Historial de Cierres de Caja{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2>Historial de Cajas Cerradas</h2>
+    <a href="{{ url_for('ventas.vista_ventas') }}" class="btn btn-secondary">Volver a Caja Actual</a>
+</div>
+
+<div class="table-responsive bg-white shadow-sm rounded">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-dark">
+            <tr>
+                <th>Apertura</th>
+                <th>Cierre</th>
+                <th>Monto Inicial</th>
+                <th>Efectivo Esperado</th>
+                <th>Efectivo Contado</th>
+                <th>Diferencia</th>
+                <th class="text-end">Detalle</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for c in cajas %}
+            {% set dif = c.diferencia or 0 %}
+            <tr class="{{ 'table-danger' if dif < 0 else ('table-warning' if dif > 0 else '') }}">
+                <td>{{ c.fecha_apertura.strftime('%d/%m/%Y %H:%M') if c.fecha_apertura else '-' }}</td>
+                <td>{{ c.fecha_cierre.strftime('%d/%m/%Y %H:%M') if c.fecha_cierre else '-' }}</td>
+                <td>Bs {{ "%.2f"|format(c.monto_inicial) }}</td>
+                <td>Bs {{ "%.2f"|format(c.efectivo_esperado) }}</td>
+                <td>Bs {{ "%.2f"|format(c.efectivo_contado) }}</td>
+                <td>
+                    {% if dif < 0 %}
+                        <span class="badge bg-danger">Faltante: Bs {{ "%.2f"|format(dif) }}</span>
+                    {% elif dif > 0 %}
+                        <span class="badge bg-warning text-dark">Sobrante: +Bs {{ "%.2f"|format(dif) }}</span>
+                    {% else %}
+                        <span class="badge bg-success">Cuadrada (Bs 0.00)</span>
+                    {% endif %}
+                </td>
+                <td class="text-end">
+                    <a href="{{ url_for('ventas.detalle_caja', caja_id=c._id) }}" class="btn btn-sm btn-primary">Ver Detalle</a>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="text-center py-4 text-muted">Aún no hay cierres de caja registrados.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}Reporte de ventas{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <h2>Reporte de ventas por rango de fechas</h2>
+    <form method="GET" action="{{ url_for('reportes.vista_reportes') }}" class="d-flex gap-2 align-items-center flex-wrap">
+        <label class="fw-bold mb-0" for="inicio">Desde:</label>
+        <input type="date" id="inicio" name="inicio" value="{{ inicio }}" class="form-control" required>
+        <label class="fw-bold mb-0" for="fin">Hasta:</label>
+        <input type="date" id="fin" name="fin" value="{{ fin }}" class="form-control" required>
+        <button type="submit" class="btn btn-primary">Consultar</button>
+    </form>
+</div>
+
+{% if error %}
+<div class="alert alert-danger">{{ error }}</div>
+{% endif %}
+
+{% if reporte %}
+    {% if reporte.cantidad_pedidos == 0 %}
+    <div class="alert alert-info">No hay ventas pagadas entre el {{ inicio }} y el {{ fin }}.</div>
+    {% endif %}
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card text-bg-success shadow-sm h-100">
+                <div class="card-body">
+                    <h6>Total Recaudado</h6>
+                    <h2 class="fw-bold mb-0">Bs {{ "%.2f"|format(reporte.total_recaudado) }}</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card text-bg-primary shadow-sm h-100">
+                <div class="card-body">
+                    <h6>Pedidos Pagados</h6>
+                    <h2 class="fw-bold mb-0">{{ reporte.cantidad_pedidos }}</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card text-bg-secondary shadow-sm h-100">
+                <div class="card-body">
+                    <h6>Ticket Promedio</h6>
+                    <h2 class="fw-bold mb-0">Bs {{ "%.2f"|format(reporte.ticket_promedio) }}</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% set ns = namespace(efectivo=0.0, qr=0.0, tarjeta=0.0) %}
+    {% for p in reporte.pedidos %}
+        {% set metodo = (p.metodo_pago or 'Efectivo')|trim|lower %}
+        {% set monto = (p.total or 0)|float %}
+        {% if metodo == 'efectivo' %}
+            {% set ns.efectivo = ns.efectivo + monto %}
+        {% elif metodo == 'qr' %}
+            {% set ns.qr = ns.qr + monto %}
+        {% elif metodo == 'tarjeta' %}
+            {% set ns.tarjeta = ns.tarjeta + monto %}
+        {% endif %}
+    {% endfor %}
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-dark text-white fw-bold">Desglose de Recaudación por Método de Pago</div>
+        <div class="card-body">
+            <div class="row g-3 text-center">
+                <div class="col-md-4">
+                    <div class="border rounded p-3 bg-light">
+                        <small class="text-muted d-block">Efectivo</small>
+                        <strong class="fs-4 text-success">Bs {{ "%.2f"|format(ns.efectivo) }}</strong>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="border rounded p-3 bg-light">
+                        <small class="text-muted d-block">QR</small>
+                        <strong class="fs-4 text-primary">Bs {{ "%.2f"|format(ns.qr) }}</strong>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="border rounded p-3 bg-light">
+                        <small class="text-muted d-block">Tarjeta</small>
+                        <strong class="fs-4 text-info">Bs {{ "%.2f"|format(ns.tarjeta) }}</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <h6 class="fw-bold">Total vendido por día</h6>
+            <canvas id="graficoVentas" height="110"></canvas>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="fw-bold">Top 5 Sabores</h6>
+                    <ol class="mb-0 ps-3">
+                        {% for nombre, cant in reporte.top_sabores %}
+                        <li>{{ nombre }} ({{ cant }})</li>
+                        {% else %}<li class="text-muted">Sin datos</li>{% endfor %}
+                    </ol>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="fw-bold">Top 5 Formatos</h6>
+                    <ol class="mb-0 ps-3">
+                        {% for nombre, cant in reporte.top_formatos %}
+                        <li>{{ nombre }} ({{ cant }})</li>
+                        {% else %}<li class="text-muted">Sin datos</li>{% endfor %}
+                    </ol>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <a class="btn btn-success" href="{{ url_for('reportes.descargar_csv', inicio=inicio, fin=fin) }}">Descargar CSV</a>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.js"></script>
+    <script>
+        new Chart(document.getElementById('graficoVentas'), {
+            type: 'bar',
+            data: {
+                labels: {{ reporte.dias|tojson }},
+                datasets: [{
+                    label: 'Total vendido (Bs)',
+                    data: {{ reporte.totales_por_dia|tojson }},
+                    backgroundColor: 'rgba(13, 110, 253, 0.6)'
+                }]
+            },
+            options: { scales: { y: { beginAtZero: true } } }
+        });
+    </script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Buscador y Reimpresión de Tickets{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0">Tickets Emitidos</h2>
+        <small class="text-muted">Consulta, reimprime o anula comprobantes de venta</small>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('pedido.vista_pedido') }}" class="btn btn-success">+ Nuevo Pedido</a>
+        {% if session.get('rol') == 'admin' %}
+        <a href="{{ url_for('ventas.vista_ventas') }}" class="btn btn-outline-dark">Ir a Ventas y Caja</a>
+        {% endif %}
+    </div>
+</div>
+
+{% if mensaje %}<div class="alert alert-success">{{ mensaje }}</div>{% endif %}
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+<form method="GET" action="{{ url_for('ventas.vista_tickets') }}" class="card card-body shadow-sm mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small fw-bold">N° de Ticket</label>
+            <input type="text" name="ticket" value="{{ filtros.ticket }}" class="form-control" placeholder="Ej. 1001 o #1001">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-bold">Fecha</label>
+            <input type="date" name="fecha" value="{{ filtros.fecha }}" class="form-control">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-bold">Estado</label>
+            <select name="estado" class="form-select">
+                <option value="">Todos</option>
+                <option value="pagado" {{ 'selected' if filtros.estado == 'pagado' }}>Pagados</option>
+                <option value="anulado" {{ 'selected' if filtros.estado == 'anulado' }}>Anulados</option>
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary w-100">Buscar</button>
+            <a href="{{ url_for('ventas.vista_tickets') }}" class="btn btn-outline-secondary">Limpiar</a>
+        </div>
+    </div>
+</form>
+
+<div class="table-responsive bg-white shadow-sm rounded">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-dark">
+            <tr>
+                <th>Ticket</th>
+                <th>Fecha y Hora</th>
+                <th>Detalle</th>
+                <th>Método</th>
+                <th>Total</th>
+                <th>Estado</th>
+                <th class="text-end">Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for t in tickets %}
+            <tr class="{{ 'table-danger' if t.estado == 'anulado' }}">
+                <td>
+                    <strong>#{{ t.numero_ticket }}</strong>
+                    {% if t.reimpresiones %}
+                    <br><span class="badge bg-info text-dark">Reimpreso ({{ t.reimpresiones }})</span>
+                    {% endif %}
+                </td>
+                <td>{{ (t.fecha_pago or t.fecha_hora).strftime('%d/%m/%Y %H:%M') }}</td>
+                <td>
+                    {% for it in t['items'] %}
+                    <div class="small">
+                        <strong>{{ it.formato_nombre }}</strong>: {{ it.sabores_nombres | join(', ') }}
+                        {% if it.toppings_nombres %}(+ {{ it.toppings_nombres | join(', ') }}){% endif %}
+                    </div>
+                    {% endfor %}
+                </td>
+                <td>{{ t.metodo_pago or '-' }}</td>
+                <td class="fw-bold">Bs {{ "%.2f"|format(t.total) }}</td>
+                <td>
+                    {% if t.estado == 'pagado' %}
+                        <span class="badge bg-success">Pagado</span>
+                    {% else %}
+                        <span class="badge bg-danger">Anulado</span>
+                        <div class="small text-danger mt-1">Motivo: {{ t.motivo_anulacion }}</div>
+                    {% endif %}
+                </td>
+                <td class="text-end">
+                    <div class="d-flex justify-content-end align-items-center gap-2 flex-wrap">
+                        <a href="{{ url_for('ventas.vista_ticket', pedido_id=t._id, reimpresion=1) }}"
+                           class="btn btn-sm {{ 'btn-outline-secondary' if t.estado == 'anulado' else 'btn-primary' }}">
+                            {{ 'Ver Anulado' if t.estado == 'anulado' else 'Reimprimir' }}
+                        </a>
+
+                        {% if session.get('rol') == 'admin' and t.estado == 'pagado' %}
+                        <form action="{{ url_for('ventas.anular_pedido_ruta', pedido_id=t._id) }}" method="POST"
+                              class="d-flex gap-1" onsubmit="return confirm('¿Anular el ticket #{{ t.numero_ticket }}?');">
+                            <input type="hidden" name="origen" value="tickets">
+                            <input type="text" name="motivo" class="form-control form-control-sm" style="max-width: 170px;" placeholder="Motivo anulación" required>
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Anular</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="text-center py-4 text-muted">No se encontraron tickets con esos criterios.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
