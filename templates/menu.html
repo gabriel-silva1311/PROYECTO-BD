@@ -3,6 +3,34 @@
 {% block content %}
 <h2 class="mb-4 text-center">Nuestro Menú Disponible</h2>
 
+{% if promociones %}
+<div class="card border-warning shadow-sm mb-4">
+    <div class="card-header bg-warning text-dark fw-bold">Promociones y Combos del Día</div>
+    <div class="card-body">
+        <div class="row g-3">
+            {% for p in promociones %}
+            <div class="col-md-4">
+                <div class="border border-warning rounded p-3 h-100 bg-light">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                        <h5 class="fw-bold mb-0">{{ p.titulo }}</h5>
+                        {% if p.tipo == 'combo' %}
+                            <span class="badge bg-success fs-6">Bs {{ "%.2f"|format(p.precio_combo) }}</span>
+                        {% else %}
+                            <span class="badge bg-danger fs-6">{{ "%.0f"|format(p.porcentaje) }}% OFF</span>
+                        {% endif %}
+                    </div>
+                    <p class="small text-muted mb-1">{{ p.descripcion }}</p>
+                    {% if p.tipo == 'descuento' and p.monto_minimo > 0 %}
+                        <small class="text-primary">Válido en compras desde Bs {{ "%.2f"|format(p.monto_minimo) }}</small>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
 <h4 class="mt-4">1. Formatos</h4>
 <div class="row g-3 mb-4">
     {% for f in formatos %}

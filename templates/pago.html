@@ -106,7 +106,9 @@ function calcularCambio() {
     alerta.classList.add('d-none');
     btn.disabled = false;
 }
-
-toggleEfectivo();
+document.addEventListener('DOMContentLoaded', () => {
+    toggleEfectivo();
+    calcularCambio();
+});
 </script>
 {% endblock %}

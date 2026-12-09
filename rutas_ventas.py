@@ -59,13 +59,34 @@ def vista_pago(pedido_id):
 @ventas_bp.route("/ticket/<pedido_id>", methods=["GET"])
 @requiere_login
 def vista_ticket(pedido_id):
+    es_reimpresion = request.args.get("reimpresion") == "1"
+    if es_reimpresion:
+        datos.registrar_reimpresion(pedido_id)
     pedido = datos.obtener_pedido(pedido_id)
     if not pedido:
         session["error_pedido"] = "Ticket no encontrado."
         return redirect(url_for("pedido.vista_pedido"))
     if pedido.get("estado") == "pendiente":
         return redirect(url_for("ventas.vista_pago", pedido_id=pedido_id))
-    return render_template("ticket.html", pedido=pedido)
+    return render_template("ticket.html", pedido=pedido, es_reimpresion=es_reimpresion)
+
+
+@ventas_bp.route("/tickets", methods=["GET"])
+@requiere_login
+def vista_tickets():
+    ticket_q = request.args.get("ticket", "").strip()
+    fecha_q = request.args.get("fecha", "").strip()
+    estado_q = request.args.get("estado", "").strip()
+
+    tickets = datos.buscar_tickets(ticket_q, fecha_q, estado_q)
+    return render_template(
+        "tickets.html",
+        tickets=tickets,
+        filtros={"ticket": ticket_q, "fecha": fecha_q, "estado": estado_q},
+        mensaje=session.pop("mensaje_tickets", None),
+        error=session.pop("error_tickets", None),
+    )
+
 
 @ventas_bp.route("/ventas", methods=["GET"])
 @requiere_admin
@@ -96,14 +117,31 @@ def vista_ventas():
 def anular_pedido_ruta(pedido_id):
     motivo = request.form.get("motivo", "").strip()
     fecha_volver = request.form.get("fecha", date.today().isoformat())
+    origen = request.form.get("origen", "ventas")
 
     if not motivo:
-        session["error_ventas"] = "Debes escribir un motivo obligatorio para anular el pedido."
+        msg_err = "Debes escribir un motivo obligatorio para anular el ticket."
+        if origen == "tickets":
+            session["error_tickets"] = msg_err
+            return redirect(url_for("ventas.vista_tickets"))
+        session["error_ventas"] = msg_err
         return redirect(url_for("ventas.vista_ventas", fecha=fecha_volver))
 
-    datos.anular_pedido(pedido_id, motivo)
-    session["mensaje_ventas"] = "Pedido marcado como anulado y descontado del total recaudado."
+    if datos.anular_pedido(pedido_id, motivo, session.get("usuario", "admin")):
+        msg_ok = "Ticket marcado como anulado y descontado del total recaudado."
+        if origen == "tickets":
+            session["mensaje_tickets"] = msg_ok
+            return redirect(url_for("ventas.vista_tickets"))
+        session["mensaje_ventas"] = msg_ok
+    else:
+        msg_err = "No se pudo anular el ticket (puede que ya estuviera anulado)."
+        if origen == "tickets":
+            session["error_tickets"] = msg_err
+            return redirect(url_for("ventas.vista_tickets"))
+        session["error_ventas"] = msg_err
+
     return redirect(url_for("ventas.vista_ventas", fecha=fecha_volver))
+
 
 @ventas_bp.route("/caja/abrir", methods=["POST"])
 @requiere_admin
@@ -113,104 +151,4 @@ def abrir_caja_ruta():
         datos.abrir_caja(monto_inicial, session.get("usuario", "admin"))
         session["mensaje_ventas"] = f"Caja abierta con monto inicial de Bs {monto_inicial:.2f}."
     except ValueError as e:
-        session["error_ventas"] = str(e)
-    return redirect(url_for("ventas.vista_ventas"))
-
-
-@ventas_bp.route("/caja/cerrar", methods=["POST"])
-@requiere_admin
-def cerrar_caja_ruta():
-    caja_id = request.form.get("caja_id", "").strip()
-    try:
-        efectivo_contado = float(request.form.get("efectivo_contado", 0))
-        diferencia = datos.cerrar_caja(caja_id, efectivo_contado, session.get("usuario", "admin"))
-        if diferencia == 0:
-            session["mensaje_ventas"] = "Caja cerrada exactamente sin diferencias."
-        elif diferencia > 0:
-            session["mensaje_ventas"] = f"Caja cerrada con sobrante de Bs {diferencia:.2f}."
-        else:
-            session["error_ventas"] = f"Caja cerrada con faltante de Bs {abs(diferencia):.2f}."
-    except ValueError as e:
-        session["error_ventas"] = str(e)
-    return redirect(url_for("ventas.vista_ventas"))
-
-
-@ventas_bp.route("/caja/historial", methods=["GET"])
-@requiere_admin
-def historial_cajas():
-    cajas = datos.listar_cajas_cerradas()
-    return render_template("caja_historial.html", cajas=cajas)
-
-
-@ventas_bp.route("/caja/<caja_id>", methods=["GET"])
-@requiere_admin
-def detalle_caja(caja_id):
-    detalle = datos.obtener_detalle_caja(caja_id)
-    if not detalle:
-        session["error_ventas"] = "No se encontró el cierre de caja solicitado."
-        return redirect(url_for("ventas.historial_cajas"))
-    return render_template("caja_detalle.html", caja=detalle["caja"], estado=detalle["estado"])
-
-
-@ventas_bp.route("/caja/movimientos", methods=["GET"])
-@requiere_admin
-def vista_movimientos_caja():
-    tipo_sel = request.args.get("tipo", "").strip().lower()
-    if tipo_sel not in ("ingreso", "retiro"):
-        tipo_sel = ""
-
-    caja_abierta = datos.obtener_caja_abierta()
-    estado_caja = datos.calcular_estado_caja(caja_abierta) if caja_abierta else None
-
-    resumen_mov = datos.listar_movimientos_caja(
-        caja_id=caja_abierta["_id"] if caja_abierta else None,
-        tipo=tipo_sel or None,
-    )
-
-    return render_template(
-        "caja_movimientos.html",
-        caja_abierta=caja_abierta,
-        estado_caja=estado_caja,
-        resumen_mov=resumen_mov,
-        tipo_sel=tipo_sel,
-        mensaje=session.pop("mensaje_movimientos", None),
-        error=session.pop("error_movimientos", None),
-    )
-
-
-@ventas_bp.route("/caja/movimientos/registrar", methods=["POST"])
-@requiere_admin
-def registrar_movimiento_ruta():
-    tipo = request.form.get("tipo", "").strip().lower()
-    motivo = request.form.get("motivo", "").strip()
-    origen = request.form.get("origen", "movimientos")
-
-    try:
-        monto = float(request.form.get("monto", 0))
-        datos.registrar_movimiento_caja(tipo, monto, motivo, session.get("usuario", "admin"))
-        etiqueta = "Ingreso" if tipo == "ingreso" else "Retiro"
-        msg = f"{etiqueta} de Bs {monto:.2f} registrado correctamente."
-        if origen == "ventas":
-            session["mensaje_ventas"] = msg
-        else:
-            session["mensaje_movimientos"] = msg
-    except ValueError as e:
-        if origen == "ventas":
-            session["error_ventas"] = str(e)
-        else:
-            session["error_movimientos"] = str(e)
-
-    if origen == "ventas":
-        return redirect(url_for("ventas.vista_ventas"))
-    return redirect(url_for("ventas.vista_movimientos_caja"))
-
-
-@ventas_bp.route("/caja/movimientos/eliminar/<movimiento_id>", methods=["POST"])
-@requiere_admin
-def eliminar_movimiento_ruta(movimiento_id):
-    try:
-        datos.eliminar_movimiento_caja(movimiento_id)
-        session["mensaje_movimientos"] = "Movimiento eliminado de la caja actual."
-    except ValueError as e:
-        session["error_movimientos"] = str(e)
-    return redirect(url_for("ventas.vista_movimientos_caja"))
+        session["error_ventas"]

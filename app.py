@@ -8,6 +8,9 @@ from rutas_reportes import reportes_bp
 from rutas_resenas import resenas_bp
 from rutas_pendientes import pendientes_bp
 from rutas_usuarios import usuarios_bp
+from rutas_insumos import insumos_bp
+from rutas_promociones import promociones_bp
+from datos_mongo_insumos import contar_alertas_stock
 
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "heladeria-clave-local")
@@ -31,11 +34,20 @@ app.register_blueprint(reportes_bp)
 app.register_blueprint(resenas_bp)
 app.register_blueprint(pendientes_bp)
 app.register_blueprint(usuarios_bp)
+app.register_blueprint(insumos_bp)
+app.register_blueprint(promociones_bp)
 
 try:
     inicializar_usuarios()
 except Exception as e:
     print(f"Aviso al inicializar usuarios: {e}")
+
+
+@app.context_processor
+def inyectar_alertas_stock():
+    if session.get("rol") == "admin":
+        return {"alertas_stock": contar_alertas_stock()}
+    return {"alertas_stock": 0}
 
 
 @app.route("/")
