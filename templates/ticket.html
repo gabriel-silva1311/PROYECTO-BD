@@ -1,13 +1,38 @@
 {% extends "base.html" %}
 {% block title %}Ticket #{{ pedido.numero_ticket }}{% endblock %}
 {% block content %}
+<style>
+@media print {
+    nav, header, footer, .navbar, .no-print {
+        display: none !important;
+    }
+    body {
+        background: #fff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    #ticketImprimible {
+        border: none !important;
+        box-shadow: none !important;
+        max-width: 80mm;
+        margin: 0 auto;
+    }
+}
+</style>
+
 <div class="row justify-content-center">
     <div class="col-md-5">
-        <div class="card shadow-sm p-4 font-monospace">
+        <div id="ticketImprimible" class="card shadow-sm p-4 font-monospace">
             <div class="text-center border-bottom pb-2 mb-3">
                 <h4 class="mb-0">HELADERÍA ARTESANAL</h4>
                 <small>Ticket N° {{ pedido.numero_ticket }}</small><br>
                 <small>{{ pedido.fecha_pago.strftime('%d/%m/%Y %H:%M:%S') if pedido.fecha_pago else '' }}</small>
+                {% if pedido.cajero %}
+                <br><small>Atendido por: {{ pedido.cajero }}</small>
+                {% endif %}
+                {% if pedido.estado == 'anulado' %}
+                <div class="mt-2"><span class="badge text-bg-danger">PEDIDO ANULADO</span></div>
+                {% endif %}
             </div>
 
             {% for item in pedido['items'] %}

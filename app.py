@@ -5,6 +5,9 @@ from rutas_catalogo import catalogo_bp
 from rutas_pedidos import pedido_bp
 from rutas_ventas import ventas_bp
 from rutas_reportes import reportes_bp 
+from rutas_resenas import resenas_bp
+from rutas_pendientes import pendientes_bp
+from rutas_usuarios import usuarios_bp
 
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "heladeria-clave-local")
@@ -25,6 +28,9 @@ app.register_blueprint(catalogo_bp)
 app.register_blueprint(pedido_bp)
 app.register_blueprint(ventas_bp)
 app.register_blueprint(reportes_bp)
+app.register_blueprint(resenas_bp)
+app.register_blueprint(pendientes_bp)
+app.register_blueprint(usuarios_bp)
 
 try:
     inicializar_usuarios()

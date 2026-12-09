@@ -65,6 +65,8 @@ def login():
 
         user = db["usuarios"].find_one({"username": username})
         if user and check_password_hash(user["password"], password):
+            if user.get("activo", True) is False:
+                return render_template("login.html", error="Esta cuenta está desactivada. Habla con el administrador.")
             session["usuario"] = user["username"]
             session["rol"] = user["rol"]
             session["nombre_usuario"] = user.get("nombre", user["username"])

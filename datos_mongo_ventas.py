@@ -18,25 +18,44 @@ def obtener_pedido(pedido_id):
     return doc
 
 
-def registrar_pago(pedido_id, metodo_pago, monto_recibido, cambio):
-    col = _db()["pedidos"]
-    pagados_previos = col.count_documents({"numero_ticket": {"$exists": True}})
-    numero_ticket = pagados_previos + 1001
+def registrar_pago(pedido_id, metodo_pago, monto_recibido, cambio, cajero=""):
+    if not ObjectId.is_valid(pedido_id):
+        raise ValueError("Identificador de pedido inválido.")
 
-    col.update_one(
-        {"_id": ObjectId(pedido_id)},
+    if metodo_pago not in ("Efectivo", "QR", "Tarjeta"):
+        raise ValueError("Método de pago inválido.")
+
+    monto = round(float(monto_recibido), 2)
+    vuelto = round(float(cambio), 2)
+    if monto < 0 or vuelto < 0:
+        raise ValueError("Los montos del pago no pueden ser negativos.")
+
+    col = _db()["pedidos"]
+    ultimo = col.find_one(
+        {"numero_ticket": {"$exists": True}},
+        {"numero_ticket": 1},
+        sort=[("numero_ticket", -1)],
+    )
+    numero_ticket = int(ultimo["numero_ticket"]) + 1 if ultimo else 1001
+
+    resultado = col.update_one(
+        {"_id": ObjectId(pedido_id), "estado": "pendiente"},
         {
             "$set": {
                 "estado": "pagado",
                 "metodo_pago": metodo_pago,
-                "monto_recibido": round(float(monto_recibido), 2),
-                "cambio": round(float(cambio), 2),
+                "monto_recibido": monto,
+                "cambio": vuelto,
                 "numero_ticket": numero_ticket,
                 "fecha_pago": datetime.now(),
+                "cajero": (cajero or "").strip() or "sistema",
             }
         },
     )
+    if resultado.modified_count == 0:
+        raise ValueError("El pedido ya fue pagado, anulado o no existe.")
 
+    return numero_ticket
 
 def _acumular_metodo(desglose, metodo_pago, monto):
     clave = (metodo_pago or "Efectivo").strip().lower()

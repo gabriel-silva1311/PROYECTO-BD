@@ -14,19 +14,23 @@ def vista_pago(pedido_id):
         session["error_pedido"] = "Pedido no encontrado."
         return redirect(url_for("pedido.vista_pedido"))
 
-    if pedido.get("estado") == "pagado":
+    estado = pedido.get("estado")
+    if estado == "pagado":
         return redirect(url_for("ventas.vista_ticket", pedido_id=pedido_id))
+    if estado == "anulado":
+        session["error_pedido"] = "No se puede cobrar un pedido que ya fue anulado."
+        return redirect(url_for("pedido.vista_pedido"))
 
-    total = float(pedido.get("total", 0))
+    total = round(float(pedido.get("total", 0)), 2)
 
     if request.method == "POST":
-        metodo = request.form.get("metodo_pago", "Efectivo")
+        metodo = request.form.get("metodo_pago", "Efectivo").strip()
         if metodo not in ("Efectivo", "QR", "Tarjeta"):
             return render_template("pago.html", pedido=pedido, error="Método de pago inválido.")
 
         if metodo == "Efectivo":
             try:
-                monto_recibido = float(request.form.get("monto_recibido", 0))
+                monto_recibido = round(float(request.form.get("monto_recibido", 0)), 2)
             except ValueError:
                 return render_template("pago.html", pedido=pedido, error="Ingresa un monto recibido válido.")
 
@@ -41,7 +45,12 @@ def vista_pago(pedido_id):
             monto_recibido = total
             cambio = 0.0
 
-        datos.registrar_pago(pedido_id, metodo, monto_recibido, cambio)
+        cajero = (session.get("nombre_usuario") or session.get("usuario") or "sistema").strip()
+        try:
+            datos.registrar_pago(pedido_id, metodo, monto_recibido, cambio, cajero=cajero)
+        except ValueError as e:
+            return render_template("pago.html", pedido=pedido, error=str(e))
+
         return redirect(url_for("ventas.vista_ticket", pedido_id=pedido_id))
 
     return render_template("pago.html", pedido=pedido)
@@ -54,6 +63,8 @@ def vista_ticket(pedido_id):
     if not pedido:
         session["error_pedido"] = "Ticket no encontrado."
         return redirect(url_for("pedido.vista_pedido"))
+    if pedido.get("estado") == "pendiente":
+        return redirect(url_for("ventas.vista_pago", pedido_id=pedido_id))
     return render_template("ticket.html", pedido=pedido)
 
 
@@ -104,46 +115,4 @@ def abrir_caja_ruta():
         datos.abrir_caja(monto_inicial, session.get("usuario", "admin"))
         session["mensaje_ventas"] = f"Caja abierta con monto inicial de Bs {monto_inicial:.2f}."
     except ValueError as e:
-        session["error_ventas"] = str(e)
-    return redirect(url_for("ventas.vista_ventas"))
-
-
-@ventas_bp.route("/caja/cerrar", methods=["POST"])
-@requiere_admin
-def cerrar_caja_ruta():
-    caja_id = request.form.get("caja_id", "").strip()
-    try:
-        efectivo_contado = float(request.form.get("efectivo_contado", 0))
-        diferencia = datos.cerrar_caja(caja_id, efectivo_contado, session.get("usuario", "admin"))
-        if diferencia == 0:
-            session["mensaje_ventas"] = "Caja cerrada exactamente sin diferencias."
-        elif diferencia > 0:
-            session["mensaje_ventas"] = f"Caja cerrada con sobrante de Bs {diferencia:.2f}."
-        else:
-            session["error_ventas"] = f"Caja cerrada con faltante de Bs {abs(diferencia):.2f}."
-    except ValueError as e:
-        session["error_ventas"] = str(e)
-    return redirect(url_for("ventas.vista_ventas"))
-
-
-@ventas_bp.route("/caja/historial", methods=["GET"])
-@requiere_admin
-def historial_cajas():
-    cajas = datos.listar_cajas_cerradas()
-    return render_template("caja_historial.html", cajas=cajas)
-
-
-@ventas_bp.route("/caja/<caja_id>", methods=["GET"])
-@requiere_admin
-def detalle_caja(caja_id):
-    detalle = datos.obtener_detalle_caja(caja_id)
-    if not detalle:
-        session["error_ventas"] = "No se encontró el cierre de caja solicitado."
-        return redirect(url_for("ventas.historial_cajas"))
-    return render_template("caja_detalle.html", caja=detalle["caja"], estado=detalle["estado"])
-
-
-@ventas_bp.route("/caja/movimientos", methods=["GET"])
-@requiere_admin
-def vista_movimientos_caja():
-    tipo_sel = request
+        session["error_ventas"]
