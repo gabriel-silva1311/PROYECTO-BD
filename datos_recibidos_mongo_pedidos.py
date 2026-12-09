@@ -9,7 +9,7 @@ def _db():
 
 
 def _listar(coleccion, solo_activos):
-    filtro = {"activo": True} if solo_activos else {}
+    filtro = {"activo": {"$ne": False}} if solo_activos else {}
     docs = list(_db()[coleccion].find(filtro))
     for d in docs:
         d["_id"] = str(d["_id"])  # ObjectId a texto
