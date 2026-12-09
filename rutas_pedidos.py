@@ -147,7 +147,9 @@ def agregar_item():
     nuevo_item = {
         "formato_id": b["formato_id"],
         "formato_nombre": formato.get("nombre"),
+        "sabores_ids": sabores_ids,
         "sabores_nombres": [cat["sabores"][i].get("nombre") for i in sabores_ids],
+        "toppings_ids": toppings_ids,
         "toppings_nombres": [cat["toppings"][i].get("nombre") for i in toppings_ids],
         "subtotal": _precio_item(formato, toppings_ids, cat),
     }
@@ -178,6 +180,9 @@ def confirmar_pedido():
     total = _calcular_total(items)
     try:
         pedido_id = datos.guardar_pedido(Pedido(items, total).toDbConnection())
+    except ValueError as e:
+        _error(str(e))
+        return redirect(url_for("pedido.vista_pedido"))
     except Exception:
         _error("No se pudo guardar el pedido. Revisa la conexión a MongoDB Atlas.")
         return redirect(url_for("pedido.vista_pedido"))

@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}Control de Stock de Insumos{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0">Control de Stock de Insumos</h2>
+        <small class="text-muted">Gestiona materias primas, envases y alertas de stock mínimo</small>
+    </div>
+    <div class="d-flex gap-2">
+        {% if alertas > 0 %}
+        <a href="{{ url_for('insumos.vista_insumos', solo_bajo=0 if solo_bajo else 1) }}"
+           class="btn {{ 'btn-danger' if solo_bajo else 'btn-outline-danger' }}">
+            {{ 'Ver todos los insumos' if solo_bajo else 'Ver solo bajo mínimo (' ~ alertas ~ ')' }}
+        </a>
+        {% endif %}
+        <a href="{{ url_for('catalogo.listar_catalogo') }}" class="btn btn-outline-dark">Ir a Catálogo</a>
+    </div>
+</div>
+
+{% if alertas > 0 %}
+<div class="alert alert-danger d-flex align-items-center justify-content-between">
+    <span><strong>Alerta de inventario:</strong> Tienes <strong>{{ alertas }}</strong> insumo(s) en o por debajo de su stock mínimo.</span>
+</div>
+{% endif %}
+
+{% if mensaje %}<div class="alert alert-success">{{ mensaje }}</div>{% endif %}
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+<div class="card shadow-sm mb-4">
+    <div class="card-header bg-dark text-white fw-bold">Registrar Nuevo Insumo</div>
+    <div class="card-body">
+        <form action="{{ url_for('insumos.crear') }}" method="POST" class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label fw-bold">Nombre del insumo *</label>
+                <input type="text" name="nombre" class="form-control" placeholder="Ej. Leche entera, Conos barquillo..." required>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label fw-bold">Unidad *</label>
+                <select name="unidad" class="form-select" required>
+                    {% for u in unidades %}
+                    <option value="{{ u }}">{{ u }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label fw-bold">Stock actual *</label>
+                <input type="number" step="0.01" min="0" name="stock_actual" value="0" class="form-control" required>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label fw-bold">Stock mínimo *</label>
+                <input type="number" step="0.01" min="0" name="stock_minimo" value="5" class="form-control" required>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-success w-100 fw-bold">+ Agregar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="table-responsive bg-white shadow-sm rounded">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-dark">
+            <tr>
+                <th>Insumo</th>
+                <th>Stock Actual</th>
+                <th>Stock Mínimo</th>
+                <th>Estado</th>
+                <th>Movimiento Rápido (+ / -)</th>
+                <th class="text-end">Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for i in insumos %}
+            <tr class="{{ 'table-danger' if i.bajo_minimo }}">
+                <td class="fw-bold">{{ i.nombre }}</td>
+                <td>
+                    <span class="fs-6 fw-bold {{ 'text-danger' if i.bajo_minimo else 'text-success' }}">
+                        {{ "%.2f"|format(i.stock_actual) }} {{ i.unidad }}
+                    </span>
+                </td>
+                <td>{{ "%.2f"|format(i.stock_minimo) }} {{ i.unidad }}</td>
+                <td>
+                    {% if i.stock_actual <= 0 %}
+                        <span class="badge bg-danger">Agotado</span>
+                    {% elif i.bajo_minimo %}
+                        <span class="badge bg-danger">Bajo mínimo</span>
+                    {% else %}
+                        <span class="badge bg-success">Normal</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <form action="{{ url_for('insumos.ajustar', insumo_id=i._id) }}" method="POST" class="d-flex gap-1" style="max-width: 270px;">
+                        <select name="operacion" class="form-select form-select-sm" style="max-width: 95px;">
+                            <option value="entrada">+ Ingreso</option>
+                            <option value="salida">- Consumo</option>
+                        </select>
+                        <input type="number" step="0.01" min="0.01" name="cantidad" class="form-control form-control-sm" placeholder="Cant." required>
+                        <button type="submit" class="btn btn-sm btn-primary">Aplicar</button>
+                    </form>
+                </td>
+                <td class="text-end">
+                    <div class="d-flex justify-content-end gap-1">
+                        <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#modalEditar{{ i._id }}">
+                            Editar
+                        </button>
+                        <form action="{{ url_for('insumos.eliminar', insumo_id=i._id) }}" method="POST"
+                              onsubmit="return confirm('¿Eliminar el insumo {{ i.nombre }}?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Eliminar</button>
+                        </form>
+                    </div>
+
+                    <div class="modal fade text-start" id="modalEditar{{ i._id }}" tabindex="-1">
+                        <div class="modal-dialog">
+                            <div class="modal-content">
+                                <form action="{{ url_for('insumos.editar', insumo_id=i._id) }}" method="POST">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title">Editar Insumo</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <div class="modal-body row g-3">
+                                        <div class="col-12">
+                                            <label class="form-label fw-bold">Nombre</label>
+                                            <input type="text" name="nombre" value="{{ i.nombre }}" class="form-control" required>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label fw-bold">Unidad</label>
+                                            <select name="unidad" class="form-select">
+                                                {% for u in unidades %}
+                                                <option value="{{ u }}" {{ 'selected' if i.unidad == u }}>{{ u }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label fw-bold">Stock Actual</label>
+                                            <input type="number" step="0.01" min="0" name="stock_actual" value="{{ i.stock_actual }}" class="form-control" required>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label fw-bold">Stock Mínimo</label>
+                                            <input type="number" step="0.01" min="0" name="stock_minimo" value="{{ i.stock_minimo }}" class="form-control" required>
+                                        </div>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                        <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="text-center py-4 text-muted">No hay insumos registrados para mostrar.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

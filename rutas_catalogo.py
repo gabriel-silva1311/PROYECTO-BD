@@ -135,7 +135,7 @@ def nuevo_item():
             "stock": stock,
             "categoria": categoria,
             "imagen": imagen,
-            "activo": request.form.get("activo") == "on",
+            "activo": False if stock == 0 else (request.form.get("activo") == "on"),
         }
         if coleccion == "formatos":
             doc["max_sabores"] = max_sabores
@@ -194,7 +194,7 @@ def editar_item(item_id):
             "stock": stock,
             "categoria": categoria,
             "imagen": imagen,
-            "activo": request.form.get("activo") == "on",
+            "activo": False if stock == 0 else (request.form.get("activo") == "on"),
         }
         if item["coleccion"] == "formatos":
             actualizado["max_sabores"] = max_sabores
