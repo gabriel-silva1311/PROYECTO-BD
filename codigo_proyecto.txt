@@ -256,6 +256,7 @@ class ReporteVentas:
                 <th>Hora</th>
                 <th>Tipo</th>
                 <th>Motivo</th>
+                <th>Usuario</th>
                 <th>Monto</th>
             </tr>
         </thead>
@@ -269,10 +270,13 @@ class ReporteVentas:
                     </span>
                 </td>
                 <td>{{ m.motivo }}</td>
-                <td class="fw-bold">Bs {{ "%.2f"|format(m.monto) }}</td>
+                <td>{{ m.usuario or 'admin' }}</td>
+                <td class="fw-bold {{ 'text-success' if m.tipo == 'ingreso' else 'text-danger' }}">
+                    {{ '+' if m.tipo == 'ingreso' else '-' }} Bs {{ "%.2f"|format(m.monto) }}
+                </td>
             </tr>
             {% else %}
-            <tr><td colspan="4" class="text-center py-3 text-muted">Sin movimientos extra en este turno.</td></tr>
+            <tr><td colspan="5" class="text-center py-3 text-muted">Sin movimientos extra en este turno.</td></tr>
             {% endfor %}
         </tbody>
     </table>
@@ -1190,9 +1194,9 @@ class ReporteVentas:
                     <span>Bs {{ "%.2f"|format(pedido.total) }}</span>
                 </div>
 
-                <form method="POST">
+                <form method="POST" id="formPago">
                     <div class="mb-3">
-                        <label class="form-label fw-bold">Método de Pago</label>
+                        <label class="form-label fw-bold" for="metodoPago">Método de Pago</label>
                         <select name="metodo_pago" id="metodoPago" class="form-select" onchange="toggleEfectivo()">
                             <option value="Efectivo">Efectivo</option>
                             <option value="QR">QR</option>
@@ -1201,13 +1205,28 @@ class ReporteVentas:
                     </div>
 
                     <div id="bloqueEfectivo" class="mb-3">
-                        <label class="form-label fw-bold">Monto Recibido (Bs)</label>
-                        <input type="number" step="0.5" min="{{ pedido.total }}" value="{{ pedido.total }}"
-                               name="monto_recibido" id="montoRecibido" class="form-control" oninput="calcularCambio()">
-                        <div class="mt-2 fs-5">Cambio a devolver: <strong class="text-success" id="textoCambio">Bs 0.00</strong></div>
+                        <label class="form-label fw-bold" for="montoRecibido">Monto Recibido (Bs)</label>
+                        <input type="number" step="0.01" min="{{ '%.2f'|format(pedido.total) }}"
+                               value="{{ '%.2f'|format(pedido.total) }}"
+                               name="monto_recibido" id="montoRecibido" class="form-control"
+                               required oninput="calcularCambio()">
+                        <div class="d-flex gap-2 mt-2 flex-wrap">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="fijarMonto(totalPedido)">Exacto</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="fijarMonto(20)">Bs 20</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="fijarMonto(50)">Bs 50</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="fijarMonto(100)">Bs 100</button>
+                        </div>
+                        <div class="mt-2 fs-5">
+                            Cambio a devolver: <strong class="text-success" id="textoCambio">Bs 0.00</strong>
+                        </div>
+                        <small id="alertaMonto" class="text-danger d-none">
+                            El monto recibido debe ser mayor o igual al total a cobrar.
+                        </small>
                     </div>
 
-                    <button type="submit" class="btn btn-success w-100 btn-lg">Confirmar Pago y Emitir Ticket</button>
+                    <button type="submit" id="btnConfirmarPago" class="btn btn-success w-100 btn-lg">
+                        Confirmar Pago y Emitir Ticket
+                    </button>
                 </form>
             </div>
         </div>
@@ -1216,14 +1235,48 @@ class ReporteVentas:
 
 <script id="scriptPago" data-total="{{ pedido.total }}">
 const totalPedido = parseFloat(document.getElementById('scriptPago').dataset.total) || 0;
+
+function fijarMonto(valor) {
+    const input = document.getElementById('montoRecibido');
+    input.value = Number(valor).toFixed(2);
+    calcularCambio();
+}
+
 function toggleEfectivo() {
     const metodo = document.getElementById('metodoPago').value;
-    document.getElementById('bloqueEfectivo').style.display = (metodo === 'Efectivo') ? 'block' : 'none';
+    const esEfectivo = (metodo === 'Efectivo');
+    const bloque = document.getElementById('bloqueEfectivo');
+    const input = document.getElementById('montoRecibido');
+
+    bloque.style.display = esEfectivo ? 'block' : 'none';
+    input.disabled = !esEfectivo;
+    input.required = esEfectivo;
+
+    if (!esEfectivo) {
+        document.getElementById('alertaMonto').classList.add('d-none');
+        document.getElementById('btnConfirmarPago').disabled = false;
+    } else {
+        calcularCambio();
+    }
 }
+
 function calcularCambio() {
-    const recibido = parseFloat(document.getElementById('montoRecibido').value) || 0;
-    const cambio = Math.max(0, recibido - totalPedido);
-    document.getElementById('textoCambio').innerText = 'Bs ' + cambio.toFixed(2);
+    const recibido = parseFloat(document.getElementById('montoRecibido').value);
+    const alerta = document.getElementById('alertaMonto');
+    const btn = document.getElementById('btnConfirmarPago');
+    const texto = document.getElementById('textoCambio');
+
+    if (isNaN(recibido) || recibido < totalPedido) {
+        texto.innerText = 'Bs 0.00';
+        alerta.classList.remove('d-none');
+        btn.disabled = true;
+        return;
+    }
+
+    const cambio = recibido - totalPedido;
+    texto.innerText = 'Bs ' + cambio.toFixed(2);
+    alerta.classList.add('d-none');
+    btn.disabled = false;
 }
 document.addEventListener('DOMContentLoaded', () => {
     toggleEfectivo();
@@ -2003,9 +2056,28 @@ function toggleCamposModal(selectEl) {
 {% extends "base.html" %}
 {% block title %}Ticket #{{ pedido.numero_ticket }}{% endblock %}
 {% block content %}
+<style>
+@media print {
+    nav, header, footer, .navbar, .no-print {
+        display: none !important;
+    }
+    body {
+        background: #fff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    #ticketImprimible {
+        border: none !important;
+        box-shadow: none !important;
+        max-width: 80mm;
+        margin: 0 auto;
+    }
+}
+</style>
+
 <div class="row justify-content-center">
     <div class="col-md-5">
-        <div class="card shadow-sm p-4 font-monospace {{ 'border-danger' if pedido.estado == 'anulado' }}">
+        <div id="ticketImprimible" class="card shadow-sm p-4 font-monospace {{ 'border-danger' if pedido.estado == 'anulado' }}">
             {% if pedido.estado == 'anulado' %}
             <div class="alert alert-danger text-center fw-bold py-2 mb-3">
                 *** TICKET ANULADO ***<br>
@@ -2021,6 +2093,12 @@ function toggleCamposModal(selectEl) {
                 <h4 class="mb-0">HELADERÍA ARTESANAL</h4>
                 <small>Ticket N° {{ pedido.numero_ticket }}</small><br>
                 <small>{{ pedido.fecha_pago.strftime('%d/%m/%Y %H:%M:%S') if pedido.fecha_pago else '' }}</small>
+                {% if pedido.cajero %}
+                <br><small>Atendido por: {{ pedido.cajero }}</small>
+                {% endif %}
+                {% if pedido.estado == 'anulado' %}
+                <div class="mt-2"><span class="badge text-bg-danger">PEDIDO ANULADO</span></div>
+                {% endif %}
             </div>
 
             {% for item in pedido['items'] %}
@@ -3213,12 +3291,22 @@ def obtener_sabores_activos():
 
 def listar_resenas(filtro_estrellas=None):
     col = _db()["resenas"]
-    todas = list(col.find({}, {"calificacion": 1}))
-    total_general = len(todas)
-    if total_general > 0:
-        suma = sum(int(r.get("calificacion", 0)) for r in todas)
-        promedio = round(suma / total_general, 1)
+
+    pipeline_resumen = [
+        {
+            "$group": {
+                "_id": None,
+                "total_general": {"$sum": 1},
+                "promedio": {"$avg": "$calificacion"},
+            }
+        }
+    ]
+    resumen = list(col.aggregate(pipeline_resumen))
+    if resumen:
+        total_general = int(resumen[0].get("total_general", 0))
+        promedio = round(float(resumen[0].get("promedio") or 0.0), 1)
     else:
+        total_general = 0
         promedio = 0.0
 
     filtro = {}
@@ -3230,6 +3318,8 @@ def listar_resenas(filtro_estrellas=None):
         d["_id"] = str(d["_id"])
         d.setdefault("etiquetas", [])
         d.setdefault("respuestas", [])
+        for r in d["respuestas"]:
+            r.setdefault("rol", "admin" if r.get("es_admin") else "cliente")
 
     return {
         "resenas": docs,
@@ -3243,8 +3333,12 @@ def crear_resena(autor, calificacion, comentario, sabor_favorito="", etiquetas=N
     comentario_limpio = (comentario or "").strip()
     if not autor_limpio:
         raise ValueError("Debes ingresar tu nombre.")
+    if len(autor_limpio) > 80:
+        raise ValueError("El nombre del autor no puede superar los 80 caracteres.")
     if not comentario_limpio:
         raise ValueError("El comentario no puede estar vacío.")
+    if len(comentario_limpio) > 500:
+        raise ValueError("El comentario no puede superar los 500 caracteres.")
 
     try:
         estrellas = int(calificacion)
@@ -3269,7 +3363,7 @@ def crear_resena(autor, calificacion, comentario, sabor_favorito="", etiquetas=N
     return str(res.inserted_id)
 
 
-def agregar_respuesta(resena_id, autor, mensaje, es_admin=False):
+def agregar_respuesta(resena_id, autor, mensaje, es_admin=False, rol=None):
     if not ObjectId.is_valid(resena_id):
         raise ValueError("Reseña no válida.")
 
@@ -3277,14 +3371,21 @@ def agregar_respuesta(resena_id, autor, mensaje, es_admin=False):
     mensaje_limpio = (mensaje or "").strip()
     if not autor_limpio:
         raise ValueError("Debes ingresar un nombre para responder.")
+    if len(autor_limpio) > 80:
+        raise ValueError("El nombre no puede superar los 80 caracteres.")
     if not mensaje_limpio:
         raise ValueError("La respuesta no puede estar vacía.")
+    if len(mensaje_limpio) > 400:
+        raise ValueError("La respuesta no puede superar los 400 caracteres.")
+
+    rol_final = (rol or "").strip().lower() or ("admin" if es_admin else "cliente")
 
     respuesta = {
         "_id": str(ObjectId()),
         "autor": autor_limpio,
         "mensaje": mensaje_limpio,
-        "es_admin": bool(es_admin),
+        "rol": rol_final,
+        "es_admin": bool(es_admin or rol_final == "admin"),
         "fecha": datetime.now(),
     }
     resultado = _db()["resenas"].update_one(
@@ -3298,16 +3399,22 @@ def agregar_respuesta(resena_id, autor, mensaje, es_admin=False):
 def eliminar_resena(resena_id):
     if not ObjectId.is_valid(resena_id):
         raise ValueError("Identificador de reseña inválido.")
-    _db()["resenas"].delete_one({"_id": ObjectId(resena_id)})
+    resultado = _db()["resenas"].delete_one({"_id": ObjectId(resena_id)})
+    if resultado.deleted_count == 0:
+        raise ValueError("No se encontró la reseña a eliminar.")
 
 
 def eliminar_respuesta(resena_id, respuesta_id):
     if not ObjectId.is_valid(resena_id):
         raise ValueError("Identificador de reseña inválido.")
-    _db()["resenas"].update_one(
+    if not (respuesta_id or "").strip():
+        raise ValueError("Identificador de respuesta inválido.")
+    resultado = _db()["resenas"].update_one(
         {"_id": ObjectId(resena_id)},
         {"$pull": {"respuestas": {"_id": respuesta_id}}},
     )
+    if resultado.modified_count == 0:
+        raise ValueError("No se encontró la respuesta especificada en el hilo.")
 
 ==================== ARCHIVO: datos_mongo_usuarios.py ====================
 from bson import ObjectId
@@ -3441,25 +3548,44 @@ def obtener_pedido(pedido_id):
     return doc
 
 
-def registrar_pago(pedido_id, metodo_pago, monto_recibido, cambio):
-    col = _db()["pedidos"]
-    ultimo = col.find_one({"numero_ticket": {"$exists": True}}, sort=[("numero_ticket", -1)])
-    numero_ticket = (int(ultimo["numero_ticket"]) + 1) if ultimo else 1001
+def registrar_pago(pedido_id, metodo_pago, monto_recibido, cambio, cajero=""):
+    if not ObjectId.is_valid(pedido_id):
+        raise ValueError("Identificador de pedido inválido.")
 
-    col.update_one(
-        {"_id": ObjectId(pedido_id)},
+    if metodo_pago not in ("Efectivo", "QR", "Tarjeta"):
+        raise ValueError("Método de pago inválido.")
+
+    monto = round(float(monto_recibido), 2)
+    vuelto = round(float(cambio), 2)
+    if monto < 0 or vuelto < 0:
+        raise ValueError("Los montos del pago no pueden ser negativos.")
+
+    col = _db()["pedidos"]
+    ultimo = col.find_one(
+        {"numero_ticket": {"$exists": True}},
+        {"numero_ticket": 1},
+        sort=[("numero_ticket", -1)],
+    )
+    numero_ticket = int(ultimo["numero_ticket"]) + 1 if ultimo else 1001
+
+    resultado = col.update_one(
+        {"_id": ObjectId(pedido_id), "estado": "pendiente"},
         {
             "$set": {
                 "estado": "pagado",
                 "metodo_pago": metodo_pago,
-                "monto_recibido": round(float(monto_recibido), 2),
-                "cambio": round(float(cambio), 2),
+                "monto_recibido": monto,
+                "cambio": vuelto,
                 "numero_ticket": numero_ticket,
                 "fecha_pago": datetime.now(),
+                "cajero": (cajero or "").strip() or "sistema",
             }
         },
     )
+    if resultado.modified_count == 0:
+        raise ValueError("El pedido ya fue pagado, anulado o no existe.")
 
+    return numero_ticket
 
 def _acumular_metodo(desglose, metodo_pago, monto):
     clave = (metodo_pago or "Efectivo").strip().lower()
@@ -3723,6 +3849,7 @@ def obtener_reporte_rango(fecha_inicio_str, fecha_fin_str):
     desglose_metodos = {"Efectivo": 0.0, "QR": 0.0, "Tarjeta": 0.0}
     conteo_sabores = Counter()
     conteo_formatos = Counter()
+    conteo_toppings = Counter()
 
     for d in docs:
         d["_id"] = str(d["_id"])
@@ -3734,6 +3861,8 @@ def obtener_reporte_rango(fecha_inicio_str, fecha_fin_str):
                 conteo_formatos[item["formato_nombre"]] += 1
             for sabor in item.get("sabores_nombres", []):
                 conteo_sabores[sabor] += 1
+            for topping in item.get("toppings_nombres", []):
+                conteo_toppings[topping] += 1
 
     cantidad = len(docs)
     promedio = round(total_recaudado / cantidad, 2) if cantidad > 0 else 0.0
@@ -3743,10 +3872,12 @@ def obtener_reporte_rango(fecha_inicio_str, fecha_fin_str):
         "total_recaudado": round(total_recaudado, 2),
         "cantidad_pagados": cantidad,
         "promedio_pedido": promedio,
+        "ticket_promedio": promedio,
         "desglose_metodos": desglose_metodos,
         "top_sabores": conteo_sabores.most_common(5),
         "top_formatos": conteo_formatos.most_common(5),
-   }
+        "top_toppings": conteo_toppings.most_common(5),
+    }
 
 
 def registrar_movimiento_caja(tipo, monto, motivo, usuario):
@@ -3810,20 +3941,7 @@ def listar_movimientos_caja(caja_id=None, tipo=None):
     }
 
 
-def eliminar_movimiento_caja(movimiento_id):
-    if not ObjectId.is_valid(movimiento_id):
-        raise ValueError("Identificador de movimiento inválido.")
 
-    db = _db()
-    mov = db["movimientos_caja"].find_one({"_id": ObjectId(movimiento_id)})
-    if not mov:
-        raise ValueError("Movimiento no encontrado.")
-
-    caja_abierta = obtener_caja_abierta()
-    if not caja_abierta or mov.get("caja_id") != str(caja_abierta["_id"]):
-        raise ValueError("Solo se pueden eliminar movimientos de la caja actualmente abierta.")
-
-    db["movimientos_caja"].delete_one({"_id": ObjectId(movimiento_id)})
 
 ==================== ARCHIVO: datos_recibidos_mongo_pedidos.py ====================
 from collections import Counter
@@ -4817,6 +4935,10 @@ from rutas_auth import requiere_admin
 resenas_bp = Blueprint("resenas", __name__)
 
 
+def _usuario_en_sesion():
+    return (session.get("nombre_usuario") or session.get("usuario") or "").strip()
+
+
 @resenas_bp.route("/resenas", methods=["GET"])
 def vista_resenas():
     estrellas_str = request.args.get("estrellas", "").strip()
@@ -4845,10 +4967,7 @@ def vista_resenas():
 
 @resenas_bp.route("/resenas/crear", methods=["POST"])
 def crear_resena_ruta():
-    autor = request.form.get("autor", "").strip()
-    if not autor and session.get("nombre_usuario"):
-        autor = session.get("nombre_usuario")
-
+    autor = request.form.get("autor", "").strip() or _usuario_en_sesion()
     calificacion = request.form.get("calificacion", "5")
     sabor_favorito = request.form.get("sabor_favorito", "").strip()
     etiquetas = request.form.getlist("etiquetas")
@@ -4865,15 +4984,13 @@ def crear_resena_ruta():
 
 @resenas_bp.route("/resenas/<resena_id>/responder", methods=["POST"])
 def responder_resena_ruta(resena_id):
-    es_admin = session.get("rol") == "admin"
-    autor = request.form.get("autor", "").strip()
-    if not autor and session.get("nombre_usuario"):
-        autor = session.get("nombre_usuario")
-
+    rol = (session.get("rol") or "cliente").strip().lower()
+    es_admin = rol == "admin"
+    autor = request.form.get("autor", "").strip() or _usuario_en_sesion()
     mensaje = request.form.get("mensaje", "").strip()
 
     try:
-        datos.agregar_respuesta(resena_id, autor, mensaje, es_admin=es_admin)
+        datos.agregar_respuesta(resena_id, autor, mensaje, es_admin=es_admin, rol=rol)
         session["mensaje_resenas"] = "Respuesta agregada al hilo."
     except ValueError as e:
         session["error_resenas"] = str(e)
@@ -5001,23 +5118,23 @@ def vista_pago(pedido_id):
         session["error_pedido"] = "Pedido no encontrado."
         return redirect(url_for("pedido.vista_pedido"))
 
-    if pedido.get("estado") == "pagado":
+    estado = pedido.get("estado")
+    if estado == "pagado":
         return redirect(url_for("ventas.vista_ticket", pedido_id=pedido_id))
+    if estado == "anulado":
+        session["error_pedido"] = "No se puede cobrar un pedido que ya fue anulado."
+        return redirect(url_for("pedido.vista_pedido"))
 
-    if pedido.get("estado") in ("cancelado", "anulado"):
-        session["error_pendientes"] = "Ese pedido está cancelado o anulado y no se puede cobrar."
-        return redirect(url_for("pendientes.vista_pendientes"))
-
-    total = float(pedido.get("total", 0))
+    total = round(float(pedido.get("total", 0)), 2)
 
     if request.method == "POST":
-        metodo = request.form.get("metodo_pago", "Efectivo")
+        metodo = request.form.get("metodo_pago", "Efectivo").strip()
         if metodo not in ("Efectivo", "QR", "Tarjeta"):
             return render_template("pago.html", pedido=pedido, error="Método de pago inválido.")
 
         if metodo == "Efectivo":
             try:
-                monto_recibido = float(request.form.get("monto_recibido", 0))
+                monto_recibido = round(float(request.form.get("monto_recibido", 0)), 2)
             except ValueError:
                 return render_template("pago.html", pedido=pedido, error="Ingresa un monto recibido válido.")
 
@@ -5032,7 +5149,12 @@ def vista_pago(pedido_id):
             monto_recibido = total
             cambio = 0.0
 
-        datos.registrar_pago(pedido_id, metodo, monto_recibido, cambio)
+        cajero = (session.get("nombre_usuario") or session.get("usuario") or "sistema").strip()
+        try:
+            datos.registrar_pago(pedido_id, metodo, monto_recibido, cambio, cajero=cajero)
+        except ValueError as e:
+            return render_template("pago.html", pedido=pedido, error=str(e))
+
         return redirect(url_for("ventas.vista_ticket", pedido_id=pedido_id))
 
     return render_template("pago.html", pedido=pedido)
@@ -5048,6 +5170,8 @@ def vista_ticket(pedido_id):
     if not pedido:
         session["error_pedido"] = "Ticket no encontrado."
         return redirect(url_for("pedido.vista_pedido"))
+    if pedido.get("estado") == "pendiente":
+        return redirect(url_for("ventas.vista_pago", pedido_id=pedido_id))
     return render_template("ticket.html", pedido=pedido, es_reimpresion=es_reimpresion)
 
 
@@ -5122,6 +5246,7 @@ def anular_pedido_ruta(pedido_id):
 
     return redirect(url_for("ventas.vista_ventas", fecha=fecha_volver))
 
+
 @ventas_bp.route("/caja/abrir", methods=["POST"])
 @requiere_admin
 def abrir_caja_ruta():
@@ -5130,105 +5255,4 @@ def abrir_caja_ruta():
         datos.abrir_caja(monto_inicial, session.get("usuario", "admin"))
         session["mensaje_ventas"] = f"Caja abierta con monto inicial de Bs {monto_inicial:.2f}."
     except ValueError as e:
-        session["error_ventas"] = str(e)
-    return redirect(url_for("ventas.vista_ventas"))
-
-
-@ventas_bp.route("/caja/cerrar", methods=["POST"])
-@requiere_admin
-def cerrar_caja_ruta():
-    caja_id = request.form.get("caja_id", "").strip()
-    try:
-        efectivo_contado = float(request.form.get("efectivo_contado", 0))
-        diferencia = datos.cerrar_caja(caja_id, efectivo_contado, session.get("usuario", "admin"))
-        if diferencia == 0:
-            session["mensaje_ventas"] = "Caja cerrada exactamente sin diferencias."
-        elif diferencia > 0:
-            session["mensaje_ventas"] = f"Caja cerrada con sobrante de Bs {diferencia:.2f}."
-        else:
-            session["error_ventas"] = f"Caja cerrada con faltante de Bs {abs(diferencia):.2f}."
-    except ValueError as e:
-        session["error_ventas"] = str(e)
-    return redirect(url_for("ventas.vista_ventas"))
-
-
-@ventas_bp.route("/caja/historial", methods=["GET"])
-@requiere_admin
-def historial_cajas():
-    cajas = datos.listar_cajas_cerradas()
-    return render_template("caja_historial.html", cajas=cajas)
-
-
-@ventas_bp.route("/caja/<caja_id>", methods=["GET"])
-@requiere_admin
-def detalle_caja(caja_id):
-    detalle = datos.obtener_detalle_caja(caja_id)
-    if not detalle:
-        session["error_ventas"] = "No se encontró el cierre de caja solicitado."
-        return redirect(url_for("ventas.historial_cajas"))
-    return render_template("caja_detalle.html", caja=detalle["caja"], estado=detalle["estado"])
-
-
-@ventas_bp.route("/caja/movimientos", methods=["GET"])
-@requiere_admin
-def vista_movimientos_caja():
-    tipo_sel = request.args.get("tipo", "").strip().lower()
-    if tipo_sel not in ("ingreso", "retiro"):
-        tipo_sel = ""
-
-    caja_abierta = datos.obtener_caja_abierta()
-    estado_caja = datos.calcular_estado_caja(caja_abierta) if caja_abierta else None
-
-    resumen_mov = datos.listar_movimientos_caja(
-        caja_id=caja_abierta["_id"] if caja_abierta else None,
-        tipo=tipo_sel or None,
-    )
-
-    return render_template(
-        "caja_movimientos.html",
-        caja_abierta=caja_abierta,
-        estado_caja=estado_caja,
-        resumen_mov=resumen_mov,
-        tipo_sel=tipo_sel,
-        mensaje=session.pop("mensaje_movimientos", None),
-        error=session.pop("error_movimientos", None),
-    )
-
-
-@ventas_bp.route("/caja/movimientos/registrar", methods=["POST"])
-@requiere_admin
-def registrar_movimiento_ruta():
-    tipo = request.form.get("tipo", "").strip().lower()
-    motivo = request.form.get("motivo", "").strip()
-    origen = request.form.get("origen", "movimientos")
-
-    try:
-        monto = float(request.form.get("monto", 0))
-        datos.registrar_movimiento_caja(tipo, monto, motivo, session.get("usuario", "admin"))
-        etiqueta = "Ingreso" if tipo == "ingreso" else "Retiro"
-        msg = f"{etiqueta} de Bs {monto:.2f} registrado correctamente."
-        if origen == "ventas":
-            session["mensaje_ventas"] = msg
-        else:
-            session["mensaje_movimientos"] = msg
-    except ValueError as e:
-        if origen == "ventas":
-            session["error_ventas"] = str(e)
-        else:
-            session["error_movimientos"] = str(e)
-
-    if origen == "ventas":
-        return redirect(url_for("ventas.vista_ventas"))
-    return redirect(url_for("ventas.vista_movimientos_caja"))
-
-
-@ventas_bp.route("/caja/movimientos/eliminar/<movimiento_id>", methods=["POST"])
-@requiere_admin
-def eliminar_movimiento_ruta(movimiento_id):
-    try:
-        datos.eliminar_movimiento_caja(movimiento_id)
-        session["mensaje_movimientos"] = "Movimiento eliminado de la caja actual."
-    except ValueError as e:
-        session["error_movimientos"] = str(e)
-    return redirect(url_for("ventas.vista_movimientos_caja"))
-
+        session["error_ventas"]

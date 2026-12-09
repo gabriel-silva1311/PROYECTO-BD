@@ -22,10 +22,7 @@
 
 <div class="row justify-content-center">
     <div class="col-md-5">
-<<<<<<< Updated upstream
-        <div id="ticketImprimible" class="card shadow-sm p-4 font-monospace">
-=======
-        <div class="card shadow-sm p-4 font-monospace {{ 'border-danger' if pedido.estado == 'anulado' }}">
+        <div id="ticketImprimible" class="card shadow-sm p-4 font-monospace {{ 'border-danger' if pedido.estado == 'anulado' }}">
             {% if pedido.estado == 'anulado' %}
             <div class="alert alert-danger text-center fw-bold py-2 mb-3">
                 *** TICKET ANULADO ***<br>
@@ -37,7 +34,6 @@
             </div>
             {% endif %}
 
->>>>>>> Stashed changes
             <div class="text-center border-bottom pb-2 mb-3">
                 <h4 class="mb-0">HELADERÍA ARTESANAL</h4>
                 <small>Ticket N° {{ pedido.numero_ticket }}</small><br>

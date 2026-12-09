@@ -66,11 +66,8 @@ def vista_ticket(pedido_id):
     if not pedido:
         session["error_pedido"] = "Ticket no encontrado."
         return redirect(url_for("pedido.vista_pedido"))
-<<<<<<< Updated upstream
     if pedido.get("estado") == "pendiente":
         return redirect(url_for("ventas.vista_pago", pedido_id=pedido_id))
-    return render_template("ticket.html", pedido=pedido)
-=======
     return render_template("ticket.html", pedido=pedido, es_reimpresion=es_reimpresion)
 
 
@@ -89,7 +86,6 @@ def vista_tickets():
         mensaje=session.pop("mensaje_tickets", None),
         error=session.pop("error_tickets", None),
     )
->>>>>>> Stashed changes
 
 
 @ventas_bp.route("/ventas", methods=["GET"])
