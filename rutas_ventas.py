@@ -14,23 +14,23 @@ def vista_pago(pedido_id):
         session["error_pedido"] = "Pedido no encontrado."
         return redirect(url_for("pedido.vista_pedido"))
 
-    if pedido.get("estado") == "pagado":
+    estado = pedido.get("estado")
+    if estado == "pagado":
         return redirect(url_for("ventas.vista_ticket", pedido_id=pedido_id))
+    if estado == "anulado":
+        session["error_pedido"] = "No se puede cobrar un pedido que ya fue anulado."
+        return redirect(url_for("pedido.vista_pedido"))
 
-    if pedido.get("estado") in ("cancelado", "anulado"):
-        session["error_pendientes"] = "Ese pedido está cancelado o anulado y no se puede cobrar."
-        return redirect(url_for("pendientes.vista_pendientes"))
-
-    total = float(pedido.get("total", 0))
+    total = round(float(pedido.get("total", 0)), 2)
 
     if request.method == "POST":
-        metodo = request.form.get("metodo_pago", "Efectivo")
+        metodo = request.form.get("metodo_pago", "Efectivo").strip()
         if metodo not in ("Efectivo", "QR", "Tarjeta"):
             return render_template("pago.html", pedido=pedido, error="Método de pago inválido.")
 
         if metodo == "Efectivo":
             try:
-                monto_recibido = float(request.form.get("monto_recibido", 0))
+                monto_recibido = round(float(request.form.get("monto_recibido", 0)), 2)
             except ValueError:
                 return render_template("pago.html", pedido=pedido, error="Ingresa un monto recibido válido.")
 
@@ -45,7 +45,12 @@ def vista_pago(pedido_id):
             monto_recibido = total
             cambio = 0.0
 
-        datos.registrar_pago(pedido_id, metodo, monto_recibido, cambio)
+        cajero = (session.get("nombre_usuario") or session.get("usuario") or "sistema").strip()
+        try:
+            datos.registrar_pago(pedido_id, metodo, monto_recibido, cambio, cajero=cajero)
+        except ValueError as e:
+            return render_template("pago.html", pedido=pedido, error=str(e))
+
         return redirect(url_for("ventas.vista_ticket", pedido_id=pedido_id))
 
     return render_template("pago.html", pedido=pedido)
@@ -58,8 +63,9 @@ def vista_ticket(pedido_id):
     if not pedido:
         session["error_pedido"] = "Ticket no encontrado."
         return redirect(url_for("pedido.vista_pedido"))
+    if pedido.get("estado") == "pendiente":
+        return redirect(url_for("ventas.vista_pago", pedido_id=pedido_id))
     return render_template("ticket.html", pedido=pedido)
-
 
 @ventas_bp.route("/ventas", methods=["GET"])
 @requiere_admin
