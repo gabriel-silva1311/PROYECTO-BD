@@ -66,6 +66,7 @@
                 <th>Hora</th>
                 <th>Tipo</th>
                 <th>Motivo</th>
+                <th>Usuario</th>
                 <th>Monto</th>
             </tr>
         </thead>
@@ -79,10 +80,13 @@
                     </span>
                 </td>
                 <td>{{ m.motivo }}</td>
-                <td class="fw-bold">Bs {{ "%.2f"|format(m.monto) }}</td>
+                <td>{{ m.usuario or 'admin' }}</td>
+                <td class="fw-bold {{ 'text-success' if m.tipo == 'ingreso' else 'text-danger' }}">
+                    {{ '+' if m.tipo == 'ingreso' else '-' }} Bs {{ "%.2f"|format(m.monto) }}
+                </td>
             </tr>
             {% else %}
-            <tr><td colspan="4" class="text-center py-3 text-muted">Sin movimientos extra en este turno.</td></tr>
+            <tr><td colspan="5" class="text-center py-3 text-muted">Sin movimientos extra en este turno.</td></tr>
             {% endfor %}
         </tbody>
     </table>

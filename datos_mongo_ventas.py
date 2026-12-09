@@ -266,6 +266,7 @@ def obtener_reporte_rango(fecha_inicio_str, fecha_fin_str):
     desglose_metodos = {"Efectivo": 0.0, "QR": 0.0, "Tarjeta": 0.0}
     conteo_sabores = Counter()
     conteo_formatos = Counter()
+    conteo_toppings = Counter()
 
     for d in docs:
         d["_id"] = str(d["_id"])
@@ -277,6 +278,8 @@ def obtener_reporte_rango(fecha_inicio_str, fecha_fin_str):
                 conteo_formatos[item["formato_nombre"]] += 1
             for sabor in item.get("sabores_nombres", []):
                 conteo_sabores[sabor] += 1
+            for topping in item.get("toppings_nombres", []):
+                conteo_toppings[topping] += 1
 
     cantidad = len(docs)
     promedio = round(total_recaudado / cantidad, 2) if cantidad > 0 else 0.0
@@ -286,10 +289,12 @@ def obtener_reporte_rango(fecha_inicio_str, fecha_fin_str):
         "total_recaudado": round(total_recaudado, 2),
         "cantidad_pagados": cantidad,
         "promedio_pedido": promedio,
+        "ticket_promedio": promedio,
         "desglose_metodos": desglose_metodos,
         "top_sabores": conteo_sabores.most_common(5),
         "top_formatos": conteo_formatos.most_common(5),
-   }
+        "top_toppings": conteo_toppings.most_common(5),
+    }
 
 
 def registrar_movimiento_caja(tipo, monto, motivo, usuario):
@@ -353,17 +358,3 @@ def listar_movimientos_caja(caja_id=None, tipo=None):
     }
 
 
-def eliminar_movimiento_caja(movimiento_id):
-    if not ObjectId.is_valid(movimiento_id):
-        raise ValueError("Identificador de movimiento inválido.")
-
-    db = _db()
-    mov = db["movimientos_caja"].find_one({"_id": ObjectId(movimiento_id)})
-    if not mov:
-        raise ValueError("Movimiento no encontrado.")
-
-    caja_abierta = obtener_caja_abierta()
-    if not caja_abierta or mov.get("caja_id") != str(caja_abierta["_id"]):
-        raise ValueError("Solo se pueden eliminar movimientos de la caja actualmente abierta.")
-
-    db["movimientos_caja"].delete_one({"_id": ObjectId(movimiento_id)})
