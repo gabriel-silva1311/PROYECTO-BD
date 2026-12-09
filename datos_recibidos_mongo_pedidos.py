@@ -9,9 +9,12 @@ def _db():
         raise RuntimeError("No hay conexión con la base de datos (revisa MONGO_URI en .env)")
     return db
 
-
 def _listar(coleccion, solo_activos):
-    filtro = {"activo": True, "stock": {"$gt": 0}} if solo_activos else {}
+    filtro = {"activo": {"$ne": False}, "stock": {"$gt": 0}} if solo_activos else {}
+    docs = list(_db()[coleccion].find(filtro))
+    for d in docs:
+        d["_id"] = str(d["_id"])
+    return docs
     docs = list(_db()[coleccion].find(filtro))
     for d in docs:
         d["_id"] = str(d["_id"])
