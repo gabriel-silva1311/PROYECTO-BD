@@ -21,16 +21,9 @@ def obtener_pedido(pedido_id):
     return doc
 
 
-<<<<<<< Updated upstream
 def registrar_pago(pedido_id, metodo_pago, monto_recibido, cambio, cajero=""):
     if not ObjectId.is_valid(pedido_id):
         raise ValueError("Identificador de pedido inválido.")
-=======
-def registrar_pago(pedido_id, metodo_pago, monto_recibido, cambio):
-    col = _db()["pedidos"]
-    ultimo = col.find_one({"numero_ticket": {"$exists": True}}, sort=[("numero_ticket", -1)])
-    numero_ticket = (int(ultimo["numero_ticket"]) + 1) if ultimo else 1001
->>>>>>> Stashed changes
 
     if metodo_pago not in ("Efectivo", "QR", "Tarjeta"):
         raise ValueError("Método de pago inválido.")
