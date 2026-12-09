@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% block title %}Promociones y Combos del Día{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0">Promociones y Combos del Día</h2>
+        <small class="text-muted">Crea paquetes especiales o descuentos porcentuales vigentes en menú y caja</small>
+    </div>
+    <a href="{{ url_for('catalogo.menu_cliente') }}" class="btn btn-outline-primary">Ver en Menú Público</a>
+</div>
+
+{% if mensaje %}<div class="alert alert-success">{{ mensaje }}</div>{% endif %}
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+<div class="card shadow-sm mb-4">
+    <div class="card-header bg-dark text-white fw-bold">Nueva Promoción o Combo</div>
+    <div class="card-body">
+        <form action="{{ url_for('promociones.crear') }}" method="POST" class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label fw-bold">Título *</label>
+                <input type="text" name="titulo" class="form-control" placeholder="Ej. Combo Pareja / Martes 20% OFF" required>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label fw-bold">Modalidad *</label>
+                <select name="tipo" id="tipoPromoCrear" class="form-select" onchange="toggleCamposPromo()">
+                    <option value="combo">Combo del Día (Precio fijo)</option>
+                    <option value="descuento">Descuento (%) en Pedido</option>
+                </select>
+            </div>
+            <div class="col-md-2" id="grupoPrecioCombo">
+                <label class="form-label fw-bold">Precio Combo (Bs) *</label>
+                <input type="number" step="0.5" min="0" name="precio_combo" value="25" class="form-control">
+            </div>
+            <div class="col-md-2 d-none" id="grupoPorcentaje">
+                <label class="form-label fw-bold">Descuento (%) *</label>
+                <input type="number" step="1" min="1" max="100" name="porcentaje" value="15" class="form-control">
+            </div>
+            <div class="col-md-3 d-none" id="grupoMontoMinimo">
+                <label class="form-label fw-bold">Compra mínima (Bs)</label>
+                <input type="number" step="0.5" min="0" name="monto_minimo" value="0" class="form-control">
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Descripción / Qué incluye *</label>
+                <input type="text" name="descripcion" class="form-control" placeholder="Ej. 2 Vasos dobles a elección + 2 toppings" required>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label fw-bold">Desde (opcional)</label>
+                <input type="date" name="fecha_inicio" class="form-control">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label fw-bold">Hasta (opcional)</label>
+                <input type="date" name="fecha_fin" class="form-control">
+            </div>
+            <div class="col-md-2 d-flex flex-column justify-content-end">
+                <div class="form-check mb-2">
+                    <input type="checkbox" name="activo" class="form-check-input" id="chkPromoActiva" checked>
+                    <label class="form-check-label fw-bold" for="chkPromoActiva">Activa</label>
+                </div>
+                <button type="submit" class="btn btn-success w-100 fw-bold">+ Guardar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="table-responsive bg-white shadow-sm rounded">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-dark">
+            <tr>
+                <th>Promoción / Combo</th>
+                <th>Tipo</th>
+                <th>Beneficio</th>
+                <th>Vigencia</th>
+                <th>Estado (1 clic)</th>
+                <th class="text-end">Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in promociones %}
+            <tr>
+                <td>
+                    <strong>{{ p.titulo }}</strong>
+                    <div class="small text-muted">{{ p.descripcion }}</div>
+                </td>
+                <td>
+                    {% if p.tipo == 'combo' %}
+                        <span class="badge bg-primary">Combo del Día</span>
+                    {% else %}
+                        <span class="badge bg-info text-dark">Descuento %</span>
+                    {% endif %}
+                </td>
+                <td class="fw-bold">
+                    {% if p.tipo == 'combo' %}
+                        Bs {{ "%.2f"|format(p.precio_combo) }}
+                    {% else %}
+                        {{ "%.0f"|format(p.porcentaje) }}% OFF
+                        {% if p.monto_minimo > 0 %}
+                        <div class="small text-muted">Mín. Bs {{ "%.2f"|format(p.monto_minimo) }}</div>
+                        {% endif %}
+                    {% endif %}
+                </td>
+                <td class="small">
+                    {% if p.fecha_inicio or p.fecha_fin %}
+                        {{ p.fecha_inicio or 'Hoy' }} al {{ p.fecha_fin or 'Sin límite' }}
+                    {% else %}
+                        Permanente
+                    {% endif %}
+                </td>
+                <td>
+                    <form action="{{ url_for('promociones.toggle', promo_id=p._id) }}" method="POST">
+                        <button type="submit" class="btn btn-sm {{ 'btn-success' if p.vigente else 'btn-outline-secondary' }}">
+                            {{ p.estado_etiqueta }}
+                        </button>
+                    </form>
+                </td>
+                <td class="text-end">
+                    <div class="d-flex justify-content-end gap-1">
+                        <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#modalPromo{{ p._id }}">
+                            Editar
+                        </button>
+                        <form action="{{ url_for('promociones.eliminar', promo_id=p._id) }}" method="POST"
+                              onsubmit="return confirm('¿Eliminar esta promoción?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Eliminar</button>
+                        </form>
+                    </div>
+
+                    <div class="modal fade text-start" id="modalPromo{{ p._id }}" tabindex="-1">
+                        <div class="modal-dialog">
+                            <div class="modal-content">
+                                <form action="{{ url_for('promociones.editar', promo_id=p._id) }}" method="POST">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title">Editar Promoción</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <div class="modal-body row g-3">
+                                        <div class="col-12">
+                                            <label class="form-label fw-bold">Título</label>
+                                            <input type="text" name="titulo" value="{{ p.titulo }}" class="form-control" required>
+                                        </div>
+                                        <div class="col-12">
+                                            <label class="form-label fw-bold">Descripción</label>
+                                            <input type="text" name="descripcion" value="{{ p.descripcion }}" class="form-control" required>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-bold">Tipo</label>
+                                            <select name="tipo" class="form-select" onchange="toggleCamposModal(this)">
+                                                <option value="combo" {{ 'selected' if p.tipo == 'combo' }}>Combo del Día</option>
+                                                <option value="descuento" {{ 'selected' if p.tipo == 'descuento' }}>Descuento (%)</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-6 campo-combo {{ 'd-none' if p.tipo != 'combo' }}">
+                                            <label class="form-label fw-bold">Precio Combo (Bs)</label>
+                                            <input type="number" step="0.5" min="0" name="precio_combo" value="{{ p.precio_combo }}" class="form-control">
+                                        </div>
+                                        <div class="col-md-6 campo-descuento {{ 'd-none' if p.tipo == 'combo' }}">
+                                            <label class="form-label fw-bold">Descuento (%)</label>
+                                            <input type="number" step="1" min="0" max="100" name="porcentaje" value="{{ p.porcentaje }}" class="form-control">
+                                        </div>
+                                        <div class="col-md-6 campo-descuento {{ 'd-none' if p.tipo == 'combo' }}">
+                                            <label class="form-label fw-bold">Compra mínima (Bs)</label>
+                                            <input type="number" step="0.5" min="0" name="monto_minimo" value="{{ p.monto_minimo }}" class="form-control">
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-bold">Desde</label>
+                                            <input type="date" name="fecha_inicio" value="{{ p.fecha_inicio }}" class="form-control">
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-bold">Hasta</label>
+                                            <input type="date" name="fecha_fin" value="{{ p.fecha_fin }}" class="form-control">
+                                        </div>
+                                        <div class="col-12 form-check ms-2">
+                                            <input type="checkbox" name="activo" class="form-check-input" id="act{{ p._id }}" {{ 'checked' if p.activo }}>
+                                            <label class="form-check-label" for="act{{ p._id }}">Activa</label>
+                                        </div>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                        <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="text-center py-4 text-muted">Aún no hay promociones o combos registrados.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<script>
+function toggleCamposPromo() {
+    const tipo = document.getElementById('tipoPromoCrear').value;
+    const esCombo = (tipo === 'combo');
+    document.getElementById('grupoPrecioCombo').classList.toggle('d-none', !esCombo);
+    document.getElementById('grupoPorcentaje').classList.toggle('d-none', esCombo);
+    document.getElementById('grupoMontoMinimo').classList.toggle('d-none', esCombo);
+}
+function toggleCamposModal(selectEl) {
+    const modal = selectEl.closest('.modal-body');
+    const esCombo = (selectEl.value === 'combo');
+    modal.querySelectorAll('.campo-combo').forEach(el => el.classList.toggle('d-none', !esCombo));
+    modal.querySelectorAll('.campo-descuento').forEach(el => el.classList.toggle('d-none', esCombo));
+}
+</script>
+{% endblock %}

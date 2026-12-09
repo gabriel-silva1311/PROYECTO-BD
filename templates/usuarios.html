@@ -59,7 +59,8 @@
                         </form>
                         {% if u.activo %}
                         <form action="{{ url_for('usuarios.desactivar', usuario_id=u._id) }}" method="POST"
-                              onsubmit="return confirm('¿Desactivar a {{ u.username }}?')">
+                              data-usuario="{{ u.username }}"
+                              onsubmit="return confirm('¿Desactivar a ' + this.dataset.usuario + '?');">
                             <button type="submit" class="btn btn-outline-danger btn-sm">Desactivar</button>
                         </form>
                         {% else %}

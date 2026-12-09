@@ -4,6 +4,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, sessio
 from werkzeug.utils import secure_filename
 import datos_mongo_catalogo as datos
 import datos_recibidos_mongo_pedidos as datos_pedidos
+import datos_mongo_promociones as datos_promos
 from rutas_auth import requiere_admin
 
 catalogo_bp = Blueprint("catalogo", __name__)
@@ -41,6 +42,7 @@ def menu_cliente():
     formatos = datos_pedidos.obtener_formatos(solo_activos=True)
     sabores = datos_pedidos.obtener_sabores(solo_activos=True)
     toppings = datos_pedidos.obtener_toppings(solo_activos=True)
+    promociones = datos_promos.listar_promociones(solo_vigentes=True)
 
     grupos = {}
     for s in sabores:
@@ -51,6 +53,7 @@ def menu_cliente():
         formatos=formatos,
         grupos=grupos,
         toppings=toppings,
+        promociones=promociones,
     )
 
 

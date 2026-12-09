@@ -33,10 +33,16 @@
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('pendientes.vista_pendientes') }}">Pendientes</a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('ventas.vista_tickets') }}">Tickets</a>
+                    </li>
                     {% endif %}
                     {% if session.get('rol') == 'admin' %}
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('catalogo.listar_catalogo') }}">Catálogo (CRUD)</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('promociones.vista_promociones') }}">Promociones</a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('insumos.vista_insumos') }}">
@@ -48,7 +54,7 @@
                     </li>
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('ventas.vista_ventas') }}">Ventas y Caja</a>
-                    </li>s
+                    </li>
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('ventas.historial_cajas') }}">Historial Cajas</a>
                     </li>

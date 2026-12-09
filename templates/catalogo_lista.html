@@ -68,7 +68,7 @@
         </thead>
         <tbody>
             {% for p in productos %}
-            <tr>
+            <tr class="{{ 'table-danger' if p.stock <= 5 }}">
                 <td><img src="{{ p.imagen }}" width="55" height="55" style="object-fit:cover;" class="rounded"></td>
                 <td>
                     <strong>{{ p.nombre }}</strong>
@@ -76,19 +76,27 @@
                 </td>
                 <td><span class="badge bg-secondary">{{ p.coleccion }}</span> {{ p.categoria }}</td>
                 <td>Bs {{ "%.2f"|format(p.precio) }}</td>
-                <td>{{ p.stock }}</td>
                 <td>
-                 <form action="{{ url_for('catalogo.toggle_item', item_id=p._id) }}" method="POST">
-                     <button type="submit" class="btn btn-sm {{ 'btn-success' if p.activo else 'btn-outline-secondary' }}">
-                         {{ 'Activo' if p.activo else 'Inactivo' }}
-                     </button>
-                 </form>
-             </td>
-             <td class="text-end">
-                 <a href="{{ url_for('catalogo.detalle_item', item_id=p._id) }}" class="btn btn-sm btn-info text-white">Ver</a>
-                 <a href="{{ url_for('catalogo.editar_item', item_id=p._id) }}" class="btn btn-sm btn-warning">Editar</a>
-                 <a href="{{ url_for('catalogo.eliminar_item', item_id=p._id) }}" class="btn btn-sm btn-danger">Eliminar</a>
-             </td>
+                    <span class="fw-bold {{ 'text-danger' if p.stock <= 5 }}">{{ p.stock }}</span>
+                    {% if p.stock == 0 %}
+                        <span class="badge bg-danger">Agotado</span>
+                    {% elif p.stock <= 5 %}
+                        <span class="badge bg-warning text-dark">Bajo</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <form action="{{ url_for('catalogo.toggle_item', item_id=p._id) }}" method="POST">
+                        <button type="submit" class="btn btn-sm {{ 'btn-success' if p.activo else 'btn-outline-secondary' }}"
+                                {% if p.stock == 0 %}disabled{% endif %}>
+                            {{ 'Activo' if p.activo else 'Inactivo' }}
+                        </button>
+                    </form>
+                </td>
+                <td class="text-end">
+                    <a href="{{ url_for('catalogo.detalle_item', item_id=p._id) }}" class="btn btn-sm btn-info text-white">Ver</a>
+                    <a href="{{ url_for('catalogo.editar_item', item_id=p._id) }}" class="btn btn-sm btn-warning">Editar</a>
+                    <a href="{{ url_for('catalogo.eliminar_item', item_id=p._id) }}" class="btn btn-sm btn-danger">Eliminar</a>
+                </td>
             </tr>
             {% else %}
             <tr><td colspan="7" class="text-center py-4 text-muted">No se encontraron productos con esos filtros.</td></tr>

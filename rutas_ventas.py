@@ -59,13 +59,37 @@ def vista_pago(pedido_id):
 @ventas_bp.route("/ticket/<pedido_id>", methods=["GET"])
 @requiere_login
 def vista_ticket(pedido_id):
+    es_reimpresion = request.args.get("reimpresion") == "1"
+    if es_reimpresion:
+        datos.registrar_reimpresion(pedido_id)
     pedido = datos.obtener_pedido(pedido_id)
     if not pedido:
         session["error_pedido"] = "Ticket no encontrado."
         return redirect(url_for("pedido.vista_pedido"))
+<<<<<<< Updated upstream
     if pedido.get("estado") == "pendiente":
         return redirect(url_for("ventas.vista_pago", pedido_id=pedido_id))
     return render_template("ticket.html", pedido=pedido)
+=======
+    return render_template("ticket.html", pedido=pedido, es_reimpresion=es_reimpresion)
+
+
+@ventas_bp.route("/tickets", methods=["GET"])
+@requiere_login
+def vista_tickets():
+    ticket_q = request.args.get("ticket", "").strip()
+    fecha_q = request.args.get("fecha", "").strip()
+    estado_q = request.args.get("estado", "").strip()
+
+    tickets = datos.buscar_tickets(ticket_q, fecha_q, estado_q)
+    return render_template(
+        "tickets.html",
+        tickets=tickets,
+        filtros={"ticket": ticket_q, "fecha": fecha_q, "estado": estado_q},
+        mensaje=session.pop("mensaje_tickets", None),
+        error=session.pop("error_tickets", None),
+    )
+>>>>>>> Stashed changes
 
 
 @ventas_bp.route("/ventas", methods=["GET"])
@@ -97,13 +121,29 @@ def vista_ventas():
 def anular_pedido_ruta(pedido_id):
     motivo = request.form.get("motivo", "").strip()
     fecha_volver = request.form.get("fecha", date.today().isoformat())
+    origen = request.form.get("origen", "ventas")
 
     if not motivo:
-        session["error_ventas"] = "Debes escribir un motivo obligatorio para anular el pedido."
+        msg_err = "Debes escribir un motivo obligatorio para anular el ticket."
+        if origen == "tickets":
+            session["error_tickets"] = msg_err
+            return redirect(url_for("ventas.vista_tickets"))
+        session["error_ventas"] = msg_err
         return redirect(url_for("ventas.vista_ventas", fecha=fecha_volver))
 
-    datos.anular_pedido(pedido_id, motivo)
-    session["mensaje_ventas"] = "Pedido marcado como anulado y descontado del total recaudado."
+    if datos.anular_pedido(pedido_id, motivo, session.get("usuario", "admin")):
+        msg_ok = "Ticket marcado como anulado y descontado del total recaudado."
+        if origen == "tickets":
+            session["mensaje_tickets"] = msg_ok
+            return redirect(url_for("ventas.vista_tickets"))
+        session["mensaje_ventas"] = msg_ok
+    else:
+        msg_err = "No se pudo anular el ticket (puede que ya estuviera anulado)."
+        if origen == "tickets":
+            session["error_tickets"] = msg_err
+            return redirect(url_for("ventas.vista_tickets"))
+        session["error_ventas"] = msg_err
+
     return redirect(url_for("ventas.vista_ventas", fecha=fecha_volver))
 
 

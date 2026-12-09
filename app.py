@@ -9,6 +9,7 @@ from rutas_resenas import resenas_bp
 from rutas_pendientes import pendientes_bp
 from rutas_usuarios import usuarios_bp
 from rutas_insumos import insumos_bp
+from rutas_promociones import promociones_bp
 from datos_mongo_insumos import contar_alertas_stock
 
 app = Flask(__name__)
@@ -34,6 +35,7 @@ app.register_blueprint(resenas_bp)
 app.register_blueprint(pendientes_bp)
 app.register_blueprint(usuarios_bp)
 app.register_blueprint(insumos_bp)
+app.register_blueprint(promociones_bp)
 
 try:
     inicializar_usuarios()

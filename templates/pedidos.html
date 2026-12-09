@@ -9,6 +9,22 @@
   {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
   {% if mensaje %}<div class="alert alert-success">{{ mensaje }}</div>{% endif %}
 
+  {% if combos %}
+  <div class="card border-warning shadow-sm mb-4">
+    <div class="card-header bg-warning text-dark fw-bold">Combos del Día (Agregar directo)</div>
+    <div class="card-body d-flex flex-wrap gap-2">
+      {% for c in combos %}
+      <form action="{{ url_for('pedido.agregar_combo', promo_id=c._id) }}" method="POST">
+        <button type="submit" class="btn btn-outline-dark text-start">
+          <strong>{{ c.titulo }} — Bs {{ "%.2f"|format(c.precio_combo) }}</strong><br>
+          <small class="text-muted">{{ c.descripcion }}</small>
+        </button>
+      </form>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
   <div class="row g-4">
     <!-- Armar el ítem -->
     <div class="col-md-7">
@@ -45,14 +61,21 @@
           <div class="fw-semibold mt-2">{{ categoria }}</div>
           <div class="d-flex flex-wrap gap-2 mt-1">
             {% for s in lista %}
-            {% set marcado = (s._id|string) in sabores_sel %}
-            <form action="{{ url_for('pedido.alternar_sabor', sabor_id=s._id) }}" method="POST">
-              <button type="submit"
-                      class="btn btn-sm {{ 'btn-success' if marcado else 'btn-outline-secondary' }}"
-                      {% if not formato_actual or (not marcado and sabores_sel|length >= max_sabores) %}disabled{% endif %}>
-                {{ '✓ ' if marcado }}{{ s.nombre }}
-              </button>
-            </form>
+            {% set cant = sabores_sel.count(s._id|string) %}
+            <div class="btn-group btn-group-sm" role="group">
+              <form action="{{ url_for('pedido.alternar_sabor', sabor_id=s._id) }}" method="POST">
+                <button type="submit" name="accion" value="agregar"
+                        class="btn btn-sm {{ 'btn-success' if cant > 0 else 'btn-outline-secondary' }}"
+                        {% if not formato_actual or sabores_sel|length >= max_sabores %}disabled{% endif %}>
+                  {{ s.nombre }}{% if cant > 0 %} ({{ cant }}){% endif %}
+                </button>
+              </form>
+              {% if cant > 0 %}
+              <form action="{{ url_for('pedido.alternar_sabor', sabor_id=s._id) }}" method="POST">
+                <button type="submit" name="accion" value="quitar" class="btn btn-sm btn-outline-danger">−</button>
+              </form>
+              {% endif %}
+            </div>
             {% endfor %}
           </div>
           {% else %}
@@ -99,7 +122,7 @@
             <li class="list-group-item d-flex justify-content-between align-items-start">
               <div>
                 <strong>{{ item.formato_nombre }}</strong> — Bs {{ "%.2f"|format(item.subtotal) }}<br>
-                <small class="text-muted">Sabores: {{ item.sabores_nombres | join(", ") }}</small>
+                <small class="text-muted">{{ 'Detalle' if item.es_combo else 'Sabores' }}: {{ item.sabores_nombres | join(", ") }}</small>
                 {% if item.toppings_nombres %}<br><small class="text-info">Toppings: {{ item.toppings_nombres | join(", ") }}</small>{% endif %}
               </div>
               <form action="{{ url_for('pedido.quitar_item', indice=loop.index0) }}" method="POST">
@@ -110,6 +133,32 @@
           </ul>
           {% else %}
           <p class="text-muted text-center py-3">Aún no hay ítems en el pedido.</p>
+          {% endif %}
+
+          {% if descuentos and items %}
+          <form action="{{ url_for('pedido.aplicar_promocion') }}" method="POST" class="border-top pt-3 mb-3">
+            <label class="form-label small fw-bold">Aplicar Promoción / Descuento</label>
+            <div class="input-group input-group-sm">
+              <select name="promo_id" class="form-select">
+                <option value="">-- Sin promoción --</option>
+                {% for d in descuentos %}
+                <option value="{{ d._id }}" {{ 'selected' if promo_aplicada and promo_aplicada._id == d._id }}>
+                  {{ d.titulo }} ({{ "%.0f"|format(d.porcentaje) }}% OFF{% if d.monto_minimo > 0 %} - mín Bs {{ "%.0f"|format(d.monto_minimo) }}{% endif %})
+                </option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn btn-warning fw-bold">Aplicar</button>
+            </div>
+          </form>
+          {% endif %}
+
+          {% if descuento > 0 %}
+          <div class="d-flex justify-content-between text-muted small border-top pt-2">
+            <span>Subtotal:</span><span>Bs {{ "%.2f"|format(subtotal) }}</span>
+          </div>
+          <div class="d-flex justify-content-between text-success small mb-1">
+            <span>Descuento ({{ promo_aplicada.titulo }}):</span><span>- Bs {{ "%.2f"|format(descuento) }}</span>
+          </div>
           {% endif %}
 
           <div class="d-flex justify-content-between align-items-center fs-4 fw-bold border-top pt-3">

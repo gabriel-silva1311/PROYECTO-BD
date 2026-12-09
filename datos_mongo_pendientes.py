@@ -1,6 +1,7 @@
 from datetime import datetime
 from bson import ObjectId
 from database import dbConnection
+from datos_recibidos_mongo_pedidos import restaurar_stock
 
 
 def _db():
@@ -27,7 +28,7 @@ def cancelar_pendiente(pedido_id, motivo):
     """
     if not ObjectId.is_valid(pedido_id):
         return False
-    res = _db()["pedidos"].update_one(
+    doc = _db()["pedidos"].find_one_and_update(
         {"_id": ObjectId(pedido_id), "estado": "pendiente"},
         {
             "$set": {
@@ -37,7 +38,10 @@ def cancelar_pendiente(pedido_id, motivo):
             }
         },
     )
-    return res.modified_count == 1
+    if not doc:
+        return False
+    restaurar_stock(doc.get("items", []))
+    return True
 
 
 def obtener_estado(pedido_id):

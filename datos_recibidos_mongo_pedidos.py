@@ -73,6 +73,24 @@ def verificar_y_descontar_stock(items):
             db[col].update_one({"_id": ObjectId(prod_id)}, {"$set": cambios})
 
 
+def restaurar_stock(items):
+    db = _db()
+    consumo = _acumular_consumo(items)
+    for col, ids_cant in consumo.items():
+        for prod_id, cant in ids_cant.items():
+            if not ObjectId.is_valid(prod_id):
+                continue
+            doc = db[col].find_one({"_id": ObjectId(prod_id)})
+            if not doc:
+                continue
+            stock_anterior = int(doc.get("stock", 0))
+            nuevo_stock = stock_anterior + cant
+            cambios = {"stock": nuevo_stock}
+            if stock_anterior == 0 and nuevo_stock > 0:
+                cambios["activo"] = True
+            db[col].update_one({"_id": ObjectId(prod_id)}, {"$set": cambios})
+
+
 def guardar_pedido(documento):
     verificar_y_descontar_stock(documento.get("items", []))
     resultado = _db()["pedidos"].insert_one(documento)
