@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from bson import ObjectId
 from database import dbConnection
@@ -35,15 +36,11 @@ def listar_insumos(solo_bajo_minimo=False):
 def contar_alertas_stock():
     try:
         db = _db()
-        insumos_bajos = sum(
+        return sum(
             1
             for d in db["insumos"].find({}, {"stock_actual": 1, "stock_minimo": 1})
             if float(d.get("stock_actual", 0)) <= float(d.get("stock_minimo", 0))
         )
-        catalogo_agotado = 0
-        for col in ("formatos", "sabores", "toppings"):
-            catalogo_agotado += db[col].count_documents({"stock": {"$lte": 0}})
-        return insumos_bajos + catalogo_agotado
     except Exception:
         return 0
 
@@ -61,7 +58,7 @@ def crear_insumo(nombre, unidad, stock_actual, stock_minimo):
         raise ValueError("El stock actual y el stock mínimo no pueden ser negativos.")
 
     col = _db()["insumos"]
-    if col.find_one({"nombre": {"$regex": f"^{nombre_limpio}$", "$options": "i"}}):
+    if col.find_one({"nombre": {"$regex": f"^{re.escape(nombre_limpio)}$", "$options": "i"}}):
         raise ValueError(f"Ya existe un insumo llamado '{nombre_limpio}'.")
 
     col.insert_one({
@@ -87,7 +84,15 @@ def actualizar_insumo(insumo_id, nombre, unidad, stock_actual, stock_minimo):
     if actual < 0 or minimo < 0:
         raise ValueError("El stock no puede ser negativo.")
 
-    _db()["insumos"].update_one(
+    col = _db()["insumos"]
+    duplicado = col.find_one({
+        "_id": {"$ne": ObjectId(insumo_id)},
+        "nombre": {"$regex": f"^{re.escape(nombre_limpio)}$", "$options": "i"},
+    })
+    if duplicado:
+        raise ValueError(f"Ya existe otro insumo llamado '{nombre_limpio}'.")
+
+    col.update_one(
         {"_id": ObjectId(insumo_id)},
         {
             "$set": {

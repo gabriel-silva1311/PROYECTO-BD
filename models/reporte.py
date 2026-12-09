@@ -43,8 +43,9 @@ class ReporteVentas:
             for item in p.get("items", []):
                 if item.get("formato_nombre"):
                     formatos[item["formato_nombre"]] += 1
-                for sabor in item.get("sabores_nombres", []):
-                    sabores[sabor] += 1
+                if not item.get("es_combo") and not str(item.get("formato_nombre", "")).startswith("Combo:"):
+                    for sabor in item.get("sabores_nombres", []):
+                        sabores[sabor] += 1
         return sabores.most_common(self.TOP), formatos.most_common(self.TOP)
 
     def filas_csv(self):

@@ -2,6 +2,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 from bson import ObjectId
 from database import dbConnection
+from datos_recibidos_mongo_pedidos import restaurar_stock
 
 
 def _db():
@@ -12,15 +13,24 @@ def _db():
 
 
 def obtener_pedido(pedido_id):
+    if not ObjectId.is_valid(pedido_id):
+        return None
     doc = _db()["pedidos"].find_one({"_id": ObjectId(pedido_id)})
     if doc:
         doc["_id"] = str(doc["_id"])
     return doc
 
 
+<<<<<<< Updated upstream
 def registrar_pago(pedido_id, metodo_pago, monto_recibido, cambio, cajero=""):
     if not ObjectId.is_valid(pedido_id):
         raise ValueError("Identificador de pedido inválido.")
+=======
+def registrar_pago(pedido_id, metodo_pago, monto_recibido, cambio):
+    col = _db()["pedidos"]
+    ultimo = col.find_one({"numero_ticket": {"$exists": True}}, sort=[("numero_ticket", -1)])
+    numero_ticket = (int(ultimo["numero_ticket"]) + 1) if ultimo else 1001
+>>>>>>> Stashed changes
 
     if metodo_pago not in ("Efectivo", "QR", "Tarjeta"):
         raise ValueError("Método de pago inválido.")
@@ -74,8 +84,14 @@ def obtener_resumen_ventas(fecha_str):
 
     docs = list(
         _db()["pedidos"]
-        .find({"fecha_hora": {"$gte": inicio, "$lt": fin}, "estado": {"$in": ["pagado", "anulado"]}})
-        .sort("fecha_hora", -1)
+        .find({
+            "estado": {"$in": ["pagado", "anulado"]},
+            "$or": [
+                {"fecha_pago": {"$gte": inicio, "$lt": fin}},
+                {"fecha_pago": {"$exists": False}, "fecha_hora": {"$gte": inicio, "$lt": fin}},
+            ],
+        })
+        .sort("fecha_pago", -1)
     )
 
     total_recaudado = 0.0
@@ -94,8 +110,9 @@ def obtener_resumen_ventas(fecha_str):
             for item in d.get("items", []):
                 if item.get("formato_nombre"):
                     conteo_formatos[item["formato_nombre"]] += 1
-                for sabor in item.get("sabores_nombres", []):
-                    conteo_sabores[sabor] += 1
+                if not item.get("es_combo") and not str(item.get("formato_nombre", "")).startswith("Combo:"):
+                    for sabor in item.get("sabores_nombres", []):
+                        conteo_sabores[sabor] += 1
 
     return {
         "pedidos": docs,
@@ -107,16 +124,62 @@ def obtener_resumen_ventas(fecha_str):
     }
 
 
-def anular_pedido(pedido_id, motivo):
-    _db()["pedidos"].update_one(
-        {"_id": ObjectId(pedido_id)},
+def anular_pedido(pedido_id, motivo, usuario="admin"):
+    if not ObjectId.is_valid(pedido_id):
+        return False
+    doc = _db()["pedidos"].find_one_and_update(
+        {"_id": ObjectId(pedido_id), "estado": "pagado"},
         {
             "$set": {
                 "estado": "anulado",
                 "motivo_anulacion": motivo.strip(),
                 "fecha_anulacion": datetime.now(),
+                "anulado_por": usuario,
             }
         },
+    )
+    if not doc:
+        return False
+    restaurar_stock(doc.get("items", []))
+    return True
+
+
+def buscar_tickets(numero_ticket="", fecha_str="", estado=""):
+    filtro = {"numero_ticket": {"$exists": True}}
+
+    num_limpio = (numero_ticket or "").strip().lstrip("#")
+    if num_limpio:
+        try:
+            filtro["numero_ticket"] = int(num_limpio)
+        except ValueError:
+            return []
+
+    if estado in ("pagado", "anulado"):
+        filtro["estado"] = estado
+    else:
+        filtro["estado"] = {"$in": ["pagado", "anulado"]}
+
+    if fecha_str:
+        try:
+            fecha_base = datetime.strptime(fecha_str.strip(), "%Y-%m-%d")
+            inicio = fecha_base.replace(hour=0, minute=0, second=0, microsecond=0)
+            fin = inicio + timedelta(days=1)
+            filtro["fecha_pago"] = {"$gte": inicio, "$lt": fin}
+        except ValueError:
+            pass
+
+    docs = list(_db()["pedidos"].find(filtro).sort("numero_ticket", -1).limit(50))
+    for d in docs:
+        d["_id"] = str(d["_id"])
+    return docs
+
+
+def registrar_reimpresion(pedido_id):
+    if not ObjectId.is_valid(pedido_id):
+        return
+    _db()["pedidos"].update_one(
+        {"_id": ObjectId(pedido_id), "estado": "pagado"},
+        {"$inc": {"reimpresiones": 1}},
     )
 
 
